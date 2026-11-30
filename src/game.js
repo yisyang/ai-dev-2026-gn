@@ -36,6 +36,11 @@
     const total = totalScore();
     $('round').textContent = `Round ${round + 1} of ${OW_COUNTRIES.length} · ${OW_COUNTRIES[round].difficulty}`;
     $('total').textContent = `Total: ${total}`;
+    $('dots').replaceChildren(...OW_COUNTRIES.map((_, i) => {
+      const dot = document.createElement('i');
+      dot.className = i < results.length ? 'done' : i === round ? 'current' : '';
+      return dot;
+    }));
   }
 
   // ---- Building ----
@@ -67,6 +72,7 @@
     $('remove').disabled = !selected;
     $('clear').disabled = !pieces.length;
     $('submit').disabled = !pieces.length;
+    $('empty-hint').hidden = pieces.length > 0;
   }
 
   function renderHandles() {
@@ -79,25 +85,45 @@
       cx: piece.x, cy: piece.y, r: radius, fill: 'none', stroke: '#1d2b3a', 'stroke-dasharray': '5 5',
       'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none',
     }, $('handles'));
-    for (const [kind, symbol, angle] of [['rotate', '⟳', -Math.PI / 2], ['resize', '⤡', Math.PI / 4], ['delete', '✕', (3 * Math.PI) / 4]]) {
+    const handles = [
+      ['rotate', '⟳', -Math.PI / 2, 'Drag to rotate'],
+      ['resize', '⤡', Math.PI / 4, 'Drag to resize'],
+      ['delete', '✕', (3 * Math.PI) / 4, 'Delete piece'],
+    ];
+    for (const [kind, symbol, angle, label] of handles) {
       const x = piece.x + radius * Math.cos(angle);
       const y = piece.y + radius * Math.sin(angle);
       const group = el('g', { class: 'handle', 'data-handle': kind }, $('handles'));
       const danger = kind === 'delete';
-      if (danger) el('title', {}, group).textContent = 'Delete piece';
-      el('circle', { cx: x, cy: y, r: 14 * px, fill: danger ? '#c21f1f' : '#fff', stroke: '#1d2b3a', 'stroke-width': 1.5 * px }, group);
+      el('title', {}, group).textContent = label;
+      el('circle', { cx: x, cy: y, r: 15 * px, fill: danger ? '#c8372d' : '#fff', stroke: danger ? '#fff' : '#1d3a52', 'stroke-width': 2 * px }, group);
       el('text', {
         x, y, fill: danger ? '#fff' : '#1d2b3a', 'font-size': 18 * px, 'text-anchor': 'middle', 'dominant-baseline': 'central',
       }, group).textContent = symbol;
     }
   }
 
+  // Places a new piece in the first clear spot near the middle of the view, or the
+  // clearest one when the view is crowded.
+  // Rows below come before rows above, so handles stay clear of the timer.
+  const SLOTS = [[0, 0], [-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1], [0, -1], [-1, -1], [1, -1], [0.5, 0.5]];
+  function freeSpot() {
+    const c = board.center();
+    const gap = board.visibleSize() * 0.3;
+    let best;
+    for (const [i, j] of SLOTS) {
+      const spot = { x: c.x + i * gap, y: c.y + (j + 0.15) * gap * 0.9 };
+      const room = Math.min(Infinity, ...pieces.map((p) => Math.hypot(p.x - spot.x, p.y - spot.y)));
+      if (room >= gap * 0.85) return spot;
+      if (!best || room > best.room) best = { ...spot, room };
+    }
+    return { x: best.x, y: best.y };
+  }
+
   function addOrSelect(id) {
     if (phase !== 'build') return;
     if (!findPiece(id)) {
-      const c = board.center();
-      const step = ((pieces.length % 5) - 2) * board.visibleSize() * 0.05;
-      pieces.push({ id, x: c.x + step, y: c.y + step, angle: 0, size: clampSize(board.visibleSize() * 0.32) });
+      pieces.push({ id, ...freeSpot(), angle: 0, size: clampSize(board.visibleSize() * 0.28) });
     }
     selected = id;
     renderBoard();
@@ -189,6 +215,7 @@
   });
 
   for (const animal of OW_ANIMALS) {
+    drawPiece(animal, el('svg', { viewBox: '-0.55 -0.55 1.1 1.1' }, $('parade')));
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.id = animal.id;
@@ -213,7 +240,8 @@
     endsAt = performance.now() + S.TUNING.roundSeconds * 1000;
     const tick = () => {
       const left = Math.max(0, Math.ceil((endsAt - performance.now()) / 1000));
-      $('timer').textContent = `${left}s`;
+      $('time-left').textContent = `${left}s`;
+      $('time-bar').style.width = `${(100 * Math.max(0, endsAt - performance.now())) / (S.TUNING.roundSeconds * 1000)}%`;
       $('timer').classList.toggle('low', left <= LOW_SECONDS);
       if (!left) submitShape(true);
     };
@@ -266,15 +294,20 @@
   drawWorld($('world'), worldProjection);
   const pinMark = el('g', {}, $('world'));
 
-  function renderPin() {
+  // The tip of the marker sits on the chosen point. It only bounces when newly dropped.
+  const PIN_PATH = 'M0 0C-3-8-12-13-12-22A12 12 0 1 1 12-22C12-13 3-8 0 0Z';
+  function renderPin(dropped) {
     pinMark.replaceChildren();
     $('confirm').disabled = !pin;
     if (!pin) return;
     const [x, y] = worldProjection(pin);
     const px = worldMap.unitsPerPixel();
-    el('circle', { cx: x, cy: y, r: 8 * px, fill: '#d9582f', stroke: '#fff', 'stroke-width': 2.5 * px, 'pointer-events': 'none' }, pinMark);
+    const placed = el('g', { transform: `translate(${x} ${y}) scale(${px})`, 'pointer-events': 'none' }, pinMark);
+    const marker = el('g', dropped === true ? { class: 'drop' } : {}, placed);
+    el('path', { d: PIN_PATH, fill: '#d9582f', stroke: '#fff', 'stroke-width': 2.5 }, marker);
+    el('circle', { cx: 0, cy: -22, r: 4.5, fill: '#fff' }, marker);
   }
-  worldMap.onChange(renderPin);
+  worldMap.onChange(() => renderPin());
 
   dragging($('world'), () => ({
     move: panning(worldMap),
@@ -287,7 +320,7 @@
       const back = worldProjection(lonLat);
       if (Math.abs(lonLat[0]) > 180 || Math.abs(lonLat[1]) > 90 || Math.hypot(back[0] - p.x, back[1] - p.y) > 0.5) return;
       pin = lonLat;
-      renderPin();
+      renderPin(true);
     },
   }));
 
@@ -302,8 +335,25 @@
     $('pin-country').textContent = OW_COUNTRIES[round].name;
     $('lock-note').textContent = timedOut ? "Time's up! Your shape is locked." : 'Your shape is locked.';
     show('pin');
+    drawMine();
     worldMap.reset();
     renderPin();
+  }
+
+  // A small picture of the locked shape, to keep it in view while pinning.
+  function drawMine() {
+    const svg = $('mine-art');
+    svg.replaceChildren();
+    $('mine').hidden = !pieces.length;
+    if (!pieces.length) return;
+    const points = pieces.flatMap((p) => S.placePiece(animalById.get(p.id), p));
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+    const margin = Math.max(width, height) * 0.05;
+    svg.setAttribute('viewBox', `${left - margin} ${top - margin} ${width + 2 * margin} ${height + 2 * margin}`);
+    for (const piece of pieces) drawPiece(animalById.get(piece.id), svg, { transform: transformOf(piece) });
   }
 
   $('submit').addEventListener('click', () => { if (pieces.length) submitShape(false); });
@@ -318,7 +368,12 @@
       .clipAngle(100);
     const path = geo.geoPath(projection);
     el('path', { d: path(land), fill: '#d8cfa8', stroke: '#8d845f' }, svg);
-    const outlineReal = () => el('path', { d: path(country.geometry), fill: 'none', stroke: '#c21f1f', 'stroke-width': 3, 'stroke-linejoin': 'round' }, svg);
+    // A pale halo under the red line keeps it readable on top of the animals.
+    const outlineReal = () => {
+      for (const [stroke, width] of [['#fff', 6], ['#c21f1f', 3]]) {
+        el('path', { class: 'real-line', d: path(country.geometry), fill: 'none', stroke, 'stroke-width': width, 'stroke-linejoin': 'round' }, svg);
+      }
+    };
     if (!result.player) { outlineReal(); return; }
     // Lay the player's shape on the real country: same area centre and area, rotation untouched.
     const real = S.outline([S.projectedRing(geo, country.geometry, projection)]);
@@ -340,6 +395,8 @@
     el('circle', { cx: x, cy: y, r: 5, fill: '#1d3a52', stroke: '#fff', 'stroke-width': 2 }, svg);
   }
 
+  const VERDICTS = [[75, 'Wonderful likeness!'], [55, 'Nice shape!'], [30, 'Getting there!'], [0, 'A bold new coastline!']];
+
   $('confirm').addEventListener('click', () => {
     if (phase !== 'pin' || !pin) return;
     const country = OW_COUNTRIES[round];
@@ -355,6 +412,7 @@
     show('reveal');
     $('reveal-country').textContent = country.name;
     $('reveal-note').textContent = country.note;
+    $('verdict').textContent = VERDICTS.find(([least]) => result.score >= least)[1];
     $('shape-score').textContent = `${result.score} / 100`;
     $('time-score').textContent = `+${time}`;
     $('time-note').textContent = `${Math.round((secondsLeft / S.TUNING.roundSeconds) * 100)}% of your time was left.`;
@@ -392,6 +450,7 @@
       for (const value of [tier.name, `${tier.min}+`]) item.appendChild(document.createElement('span')).textContent = value;
       return item;
     }));
+    $('round').textContent = '';
     show('summary');
   });
 

@@ -8,16 +8,19 @@
 </head>
 <body>
   <header>
-    <h1>Animal Atlas</h1>
+    <h1><span aria-hidden="true">🌍</span> Animal Atlas</h1>
     <p id="round"></p>
+    <div id="dots" aria-hidden="true"></div>
     <p id="total"></p>
     <button id="mute" type="button"></button>
   </header>
 
   <main id="intro" class="screen">
-    <section>
+    <section class="card">
+      <div id="parade" aria-hidden="true"></div>
+      <p class="tagline">Build countries out of animals, then find them on the map.</p>
       <h2>How to play</h2>
-      <ol>
+      <ol class="steps">
         <li><b>Build.</b> You get a country's name. Arrange the animals into its outline, from memory.
           North is up. Use as few or as many animals as you like.</li>
         <li><b>Shape your pieces.</b> Drag a piece to move it. On its circle, drag <b>⟳</b> to rotate,
@@ -49,9 +52,8 @@
 
   <main id="build" class="screen" hidden>
     <aside>
-      <h2>Build <span id="country"></span></h2>
+      <h2><small>Build</small><span id="country"></span></h2>
       <p id="country-note" class="note"></p>
-      <p>Build its outline from memory within 1 minute. North is up.</p>
       <div id="tray"></div>
       <div class="row">
         <button id="remove" type="button">Remove piece</button>
@@ -60,9 +62,9 @@
       <button id="submit" type="button" class="primary">Submit shape</button>
       <ul class="help">
         <li>Use as few or as many animals as you like.</li>
-        <li>Drag a piece to move it. On its circle: <b>⟳</b> rotate, <b>⤡</b> resize, <b>✕</b> delete.</li>
-        <li>Drag the grid to pan; scroll to zoom.</li>
-        <li>Keys: Q / E rotate, + / − resize, Delete removes.</li>
+        <li>On a piece's circle: <b>⟳</b> rotate, <b>⤡</b> resize, <b>✕</b> delete.</li>
+        <li>Drag to move or pan; scroll to zoom.</li>
+        <li>Keys: <kbd>Q</kbd> <kbd>E</kbd> rotate, <kbd>+</kbd> <kbd>−</kbd> resize, <kbd>Delete</kbd> remove.</li>
         <li>Submit early for a time bonus. At 0, your shape is submitted. Pinning is not timed.</li>
         <li>Only shape and tilt count, not place or size. Stray pieces count against you.</li>
       </ul>
@@ -83,7 +85,8 @@
         <button type="button" data-zoom="board:0.8" aria-label="Zoom out">−</button>
       </div>
       <div class="north">▲<br>N</div>
-      <div id="timer" role="timer" aria-label="Seconds left"></div>
+      <div id="timer" role="timer" aria-label="Seconds left"><span id="time-left"></span><span class="track"><i id="time-bar"></i></span></div>
+      <p id="empty-hint">Pick an animal on the left to start building</p>
     </div>
   </main>
 
@@ -93,6 +96,10 @@
       <p><span id="lock-note"></span> Click the map to drop a pin. Click again to move it.</p>
       <button id="confirm" type="button" class="primary">Confirm pin</button>
       <p class="help">Drag to pan; scroll to zoom.</p>
+      <figure id="mine">
+        <svg id="mine-art" aria-label="Your locked shape"></svg>
+        <figcaption>Your shape</figcaption>
+      </figure>
     </aside>
     <div class="stage">
       <svg id="world" aria-label="World map without borders"></svg>
@@ -107,11 +114,12 @@
     <aside>
       <h2 id="reveal-country"></h2>
       <p id="reveal-note" class="note"></p>
-      <dl>
+      <p id="verdict"></p>
+      <dl class="scorecard">
         <dt>Shape</dt><dd id="shape-score"></dd>
         <dt>Time bonus</dt><dd id="time-score"></dd>
         <dt>Location bonus</dt><dd id="location-score"></dd>
-        <dt>Round total</dt><dd id="round-score"></dd>
+        <dt class="sum">Round total</dt><dd id="round-score" class="sum"></dd>
       </dl>
       <p id="time-note" class="help"></p>
       <p id="location-note"></p>
@@ -120,20 +128,26 @@
     </aside>
     <div class="stage">
       <svg id="overlay" viewBox="0 0 800 600" aria-label="Your shape against the real country"></svg>
-      <p class="legend"><span class="real">━</span> real outline &nbsp; Pastels: your animals, scaled to the same area<br>Outline and map: Natural Earth, via world-atlas</p>
+      <p class="legend"><span><span class="real">━</span> Real outline</span><span><span class="swatch"></span> Your animals, scaled to the same area</span><small>Outline and map: Natural Earth, via world-atlas</small></p>
     </div>
   </main>
 
   <main id="summary" class="screen" hidden>
-    <section>
+    <section class="card">
       <h2>Journey complete</h2>
-      <table><thead><tr><th>Country</th><th>Shape</th><th>Time</th><th>Location</th><th>Total</th></tr></thead><tbody id="results"></tbody></table>
-      <p id="final"></p>
-      <p id="bonus-line" class="help"></p>
-      <p class="rank-lead">Your AI model rank</p>
-      <p id="rank-name"></p>
-      <p id="rank-line"></p>
-      <ol id="ladder" aria-label="All ranks, highest first"></ol>
+      <div class="columns">
+        <div>
+          <table><thead><tr><th>Country</th><th>Shape</th><th>Time</th><th>Location</th><th>Total</th></tr></thead><tbody id="results"></tbody></table>
+          <p id="final"></p>
+          <p id="bonus-line" class="help"></p>
+        </div>
+        <div>
+          <p class="rank-lead">Your AI model rank</p>
+          <p id="rank-name"></p>
+          <p id="rank-line"></p>
+          <ol id="ladder" aria-label="All ranks, highest first"></ol>
+        </div>
+      </div>
       <p class="help">Ranks are just for fun, not a measure of any model. Not affiliated with or endorsed by any model maker.</p>
       <button id="again" type="button" class="primary">Play again</button>
     </section>
