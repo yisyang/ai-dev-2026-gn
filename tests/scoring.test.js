@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const S = require('../src/scoring.js');
 const animals = require('../src/animals.js');
-const { RANKS, rankFor } = require('../src/ranks.js');
+const { RANKS, rankFor, verdictFor } = require('../src/ranks.js');
 
 // Load the browser builds and data exactly as index.html does.
 const page = vm.createContext({});
@@ -110,4 +110,19 @@ test('N-002: a higher total never earns a lower rank', () => {
     assert.strictEqual(rankFor(tier.min), tier);
     if (i) assert.strictEqual(rankFor(tier.min - 1), RANKS[i - 1]);
   }
+});
+
+test('N-002: round lines are slop up to 20, unrepeated jabs under 50, then praise', () => {
+  const slop = 'Slop is generic, not wrong';
+  assert.strictEqual(verdictFor(0, []), slop);
+  assert.strictEqual(verdictFor(20, []), slop);
+  for (const random of [() => 0, () => 0.999]) {
+    const shown = [];
+    for (const score of [21, 49, 30, 40, 45]) shown.push(verdictFor(score, shown, random));
+    assert.ok(!shown.includes(slop));
+    assert.ok(shown.every((line) => typeof line === 'string' && !/likeness|Nice shape/.test(line)));
+    assert.strictEqual(new Set(shown).size, 5);
+  }
+  assert.strictEqual(verdictFor(50, []), 'Nice shape!');
+  assert.strictEqual(verdictFor(75, []), 'Wonderful likeness!');
 });

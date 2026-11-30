@@ -395,8 +395,6 @@
     el('circle', { cx: x, cy: y, r: 5, fill: '#1d3a52', stroke: '#fff', 'stroke-width': 2 }, svg);
   }
 
-  const VERDICTS = [[75, 'Wonderful likeness!'], [55, 'Nice shape!'], [30, 'Getting there!'], [0, 'A bold new coastline!']];
-
   $('confirm').addEventListener('click', () => {
     if (phase !== 'pin' || !pin) return;
     const country = OW_COUNTRIES[round];
@@ -406,13 +404,14 @@
     const km = S.distanceKm(geo, pin, country.geometry);
     const location = S.locationBonus(km);
     const time = S.timeBonus(result.score, secondsLeft);
-    const outcome = { name: country.name, shape: result.score, time, location };
+    const verdict = OWRanks.verdictFor(result.score, results.map((r) => r.verdict));
+    const outcome = { name: country.name, shape: result.score, time, location, verdict };
     results.push(outcome);
     updateHeader();
     show('reveal');
     $('reveal-country').textContent = country.name;
     $('reveal-note').textContent = country.note;
-    $('verdict').textContent = VERDICTS.find(([least]) => result.score >= least)[1];
+    $('verdict').textContent = verdict;
     $('shape-score').textContent = `${result.score} / 100`;
     $('time-score').textContent = `+${time}`;
     $('time-note').textContent = `${Math.round((secondsLeft / S.TUNING.roundSeconds) * 100)}% of your time was left.`;
