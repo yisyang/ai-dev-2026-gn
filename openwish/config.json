@@ -1,0 +1,8 @@
+{
+  "version": 4,
+  "product": "ai-dev-2026-gn",
+  "needs_token_budget": 24000,
+  "source_hard_limit": 0,
+  "successors_wait_for": "review",
+  "code_exceptions": []
+}

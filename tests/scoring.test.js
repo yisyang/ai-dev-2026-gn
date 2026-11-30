@@ -1,0 +1,79 @@
+// Checks of the scoring rules. Run: node --test tests/
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const S = require('../src/scoring.js');
+const animals = require('../src/animals.js');
+
+// Load the browser builds and data exactly as index.html does.
+const page = vm.createContext({});
+for (const file of ['vendor/d3-array.min.js', 'vendor/d3-geo.min.js', 'data/countries.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), page);
+}
+const geo = page.d3;
+const countries = page.OW_COUNTRIES;
+const ringOf = (c) => S.projectedRing(geo, c.geometry, S.countryProjection(geo, c.geometry).scale(1000).translate([0, 0]));
+const move = (ring, { scale = 1, dx = 0, dy = 0, turn = 0 }) => ring.map(([x, y]) => [
+  dx + scale * (x * Math.cos(turn) - y * Math.sin(turn)),
+  dy + scale * (x * Math.sin(turn) + y * Math.cos(turn)),
+]);
+const circle = Array.from({ length: 90 }, (_, i) => [Math.cos(i / 45 * Math.PI) * 100, Math.sin(i / 45 * Math.PI) * 100]);
+
+test('N-001: five fixed countries and ten animals', () => {
+  assert.deepStrictEqual(Array.from(countries, (c) => `${c.name} ${c.difficulty}`),
+    [
+    'US (continental) Easy', 'China (mainland) Easy', 'Brazil (mainland) Medium',
+    'France (European mainland) Medium', 'South Africa (mainland) Hard',
+  ]);
+  assert.ok(countries.every((c) => c.note));
+  assert.strictEqual(new Set(animals.map((a) => a.id)).size, 10);
+});
+
+for (const country of countries) {
+  test(`N-002: ${country.name} ignores position and size, counts rotation, rejects a circle`, () => {
+    const ring = ringOf(country);
+    assert.strictEqual(S.shapeScore([ring], ring).score, 100);
+    assert.ok(S.shapeScore([move(ring, { scale: 3.7, dx: 900, dy: -400 })], ring).score >= 90);
+    const slight = S.shapeScore([move(ring, { turn: 0.1 })], ring).score;
+    const upsideDown = S.shapeScore([move(ring, { turn: Math.PI })], ring).score;
+    assert.ok(slight > upsideDown, `slight ${slight} vs upside down ${upsideDown}`);
+    assert.ok(S.shapeScore([circle], ring).score <= 3);
+    for (const animal of animals) {
+      const one = S.placePiece(animal, { x: 0, y: 0, angle: 0, size: 100 });
+      assert.ok(S.shapeScore([one], ring).score < 60, `${animal.name} alone scores too high`);
+    }
+  });
+}
+
+test('N-001: every silhouette is one closed outline using supported commands', () => {
+  for (const animal of animals) {
+    assert.match(animal.path, /^M[MLCQ0-9 .-]+Z$/, animal.name);
+    assert.strictEqual(animal.path.split('M').length, 2, animal.name);
+  }
+});
+
+test('N-002: separate groups count and enclosed gaps do not', () => {
+  const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const square = box(0, 0, 100, 100);
+  const frame = [box(0, 0, 100, 20), box(0, 80, 100, 20), box(0, 0, 20, 100), box(80, 0, 20, 100)];
+  assert.ok(S.shapeScore(frame, square).error < 0.01, 'the hole is ignored');
+  const alone = S.shapeScore([square], square).error;
+  assert.ok(S.shapeScore([square, box(250, 0, 30, 30)], square).error > alone + 0.05, 'a stray piece hurts');
+});
+
+test('N-002: nothing built scores zero', () => {
+  assert.strictEqual(S.shapeScore([], circle).score, 0);
+});
+
+test('N-002: location bonus is full inside and shrinks with distance', () => {
+  const brazil = countries[2].geometry;
+  assert.strictEqual(S.locationBonus(S.distanceKm(geo, [-52, -10], brazil)), S.TUNING.locationMax);
+  const near = S.distanceKm(geo, [-65, -20], brazil);
+  const far = S.distanceKm(geo, [20, 50], brazil);
+  assert.ok(near > 0 && far > near);
+  assert.ok(S.locationBonus(near) < S.TUNING.locationMax);
+  assert.ok(S.locationBonus(near) > S.locationBonus(far));
+  assert.strictEqual(S.locationBonus(far), 0);
+});

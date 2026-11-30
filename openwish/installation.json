@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "harnesses": [
+    "claude"
+  ],
+  "files": {
+    "openwish/artifacts.md": "0.9.1",
+    ".claude/skills/ow-propose/SKILL.md": "0.9.1",
+    ".claude/skills/ow-align/SKILL.md": "0.9.1",
+    ".claude/skills/ow-plan/SKILL.md": "0.9.1",
+    ".claude/skills/ow-implement/SKILL.md": "0.9.1",
+    ".claude/skills/ow-review/SKILL.md": "0.9.1",
+    ".claude/skills/ow-consolidate/SKILL.md": "0.9.1",
+    ".claude/skills/ow-fast-forward/SKILL.md": "0.9.1",
+    ".claude/skills/fast-forward/SKILL.md": "0.9.1",
+    ".claude/skills/ow-onboard/SKILL.md": "0.9.1",
+    ".claude/skills/onboard/SKILL.md": "0.9.1",
+    ".claude/skills/ow-assess/SKILL.md": "0.9.1"
+  }
+}
