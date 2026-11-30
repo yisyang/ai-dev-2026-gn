@@ -2,6 +2,10 @@
 
 **Play it:** <https://yisyang.github.io/ai-dev-2026-gn/>
 
+**Trailer:** [watch or download it on GitHub](https://github.com/yisyang/ai-dev-2026-gn/blob/main/trailer/animal-atlas-trailer.mp4)
+(24 seconds, an animation made with the game's art). It is stored with Git LFS, so
+GitHub Pages does not serve it, and a clone needs Git LFS to fetch the video.
+
 A map puzzle: build a country's outline out of animals, pin it on a world map, then
 see your shape laid over the real one. Instructions come first. Each country is announced
 before its one-minute clock starts; submitting early earns a time bonus. Pinning is not
