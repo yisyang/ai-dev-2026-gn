@@ -1,16 +1,21 @@
-// Game flow and DOM: build -> submit (locks the shape) -> pin -> reveal, for five rounds.
+// Game flow and DOM: instructions, then for five rounds splash -> build (timed) -> submit
+// or time out (locks the shape) -> pin (untimed) -> reveal, then the final rank.
 // All scoring decisions live in scoring.js.
 (function () {
   const { el, zoomable } = OWView;
   const S = OWScoring;
   const geo = d3;
+  const LOW_SECONDS = 10;
   const $ = (id) => document.getElementById(id);
   const land = topojson.feature(OW_LAND_TOPOLOGY, OW_LAND_TOPOLOGY.objects.land);
   const animalById = new Map(OW_ANIMALS.map((a) => [a.id, a]));
 
   let round = 0;
   let results = [];
-  let phase = 'build';
+  let phase = 'intro';
+  let ticker = null;
+  let endsAt = 0;      // when the current build clock reaches zero
+  let secondsLeft = 0; // what remained when the shape was locked
   let pieces = [];     // {id, x, y, angle, size}; array order is stacking order
   let selected = null;
   let pin = null;      // [longitude, latitude]
@@ -21,11 +26,14 @@
 
   function show(screen) {
     phase = screen;
-    for (const id of ['build', 'pin', 'reveal', 'summary']) $(id).hidden = id !== screen;
+    for (const id of ['intro', 'splash', 'build', 'pin', 'reveal', 'summary']) $(id).hidden = id !== screen;
   }
 
+  const roundScore = (r) => r.shape + r.time + r.location;
+  const totalScore = () => results.reduce((sum, r) => sum + roundScore(r), 0);
+
   function updateHeader() {
-    const total = results.reduce((sum, r) => sum + r.shape + r.location, 0);
+    const total = totalScore();
     $('round').textContent = `Round ${round + 1} of ${OW_COUNTRIES.length} · ${OW_COUNTRIES[round].difficulty}`;
     $('total').textContent = `Total: ${total}`;
   }
@@ -71,12 +79,16 @@
       cx: piece.x, cy: piece.y, r: radius, fill: 'none', stroke: '#1d2b3a', 'stroke-dasharray': '5 5',
       'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none',
     }, $('handles'));
-    for (const [kind, symbol, angle] of [['rotate', '⟳', -Math.PI / 2], ['resize', '⤡', Math.PI / 4]]) {
+    for (const [kind, symbol, angle] of [['rotate', '⟳', -Math.PI / 2], ['resize', '⤡', Math.PI / 4], ['delete', '✕', (3 * Math.PI) / 4]]) {
       const x = piece.x + radius * Math.cos(angle);
       const y = piece.y + radius * Math.sin(angle);
       const group = el('g', { class: 'handle', 'data-handle': kind }, $('handles'));
-      el('circle', { cx: x, cy: y, r: 14 * px, fill: '#fff', stroke: '#1d2b3a', 'stroke-width': 1.5 * px }, group);
-      el('text', { x, y, 'font-size': 18 * px, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, group).textContent = symbol;
+      const danger = kind === 'delete';
+      if (danger) el('title', {}, group).textContent = 'Delete piece';
+      el('circle', { cx: x, cy: y, r: 14 * px, fill: danger ? '#c21f1f' : '#fff', stroke: '#1d2b3a', 'stroke-width': 1.5 * px }, group);
+      el('text', {
+        x, y, fill: danger ? '#fff' : '#1d2b3a', 'font-size': 18 * px, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+      }, group).textContent = symbol;
     }
   }
 
@@ -130,6 +142,7 @@
     const handle = event.target.closest('[data-handle]')?.dataset.handle;
     const pieceId = event.target.closest('[data-id]')?.dataset.id;
     const from = board.point(event);
+    if (handle === 'delete') return { click: removeSelected };
     if (handle) {
       const piece = findPiece(selected);
       const original = { ...piece };
@@ -189,17 +202,57 @@
   $('remove').addEventListener('click', removeSelected);
   $('clear').addEventListener('click', () => { pieces = []; selected = null; renderBoard(); });
 
+  function stopTimer() {
+    clearInterval(ticker);
+    ticker = null;
+  }
+
+  // Counts down against a fixed end time, so a slowed background tab cannot add seconds.
+  function startTimer() {
+    stopTimer();
+    endsAt = performance.now() + S.TUNING.roundSeconds * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((endsAt - performance.now()) / 1000));
+      $('timer').textContent = `${left}s`;
+      $('timer').classList.toggle('low', left <= LOW_SECONDS);
+      if (!left) submitShape(true);
+    };
+    ticker = setInterval(tick, 200);
+    tick();
+  }
+
+  // Announces the country. Nothing is timed until the player moves on.
   function startRound() {
+    const country = OW_COUNTRIES[round];
     pieces = [];
     selected = null;
     pin = null;
-    $('country').textContent = OW_COUNTRIES[round].name;
-    $('country-note').textContent = OW_COUNTRIES[round].note;
+    $('country').textContent = country.name;
+    $('country-note').textContent = country.note;
+    $('splash-round').textContent = `Round ${round + 1} of ${OW_COUNTRIES.length} · ${country.difficulty}`;
+    $('splash-country').textContent = country.name;
+    $('splash-note').textContent = country.note;
     updateHeader();
+    show('splash');
+    $('go').focus();
+  }
+
+  function beginBuilding() {
+    if (phase !== 'splash') return;
     show('build');
     board.reset();
     renderBoard();
+    startTimer();
   }
+
+  // A click on the button bubbles up to here too.
+  $('splash').addEventListener('click', beginBuilding);
+  document.addEventListener('keydown', (event) => {
+    if (phase !== 'splash' || (event.key !== ' ' && event.key !== 'Enter') || event.target.closest?.('a')) return;
+    // Stops the focused button from also firing; a held-down key must not skip the splash.
+    event.preventDefault();
+    if (!event.repeat) beginBuilding();
+  });
 
   // ---- Pinning ----
 
@@ -238,15 +291,22 @@
     },
   }));
 
-  $('submit').addEventListener('click', () => {
-    if (!pieces.length) return;
+  // Locks the shape. A time-out may submit an empty board, which scores 0 for shape.
+  function submitShape(timedOut) {
+    if (phase !== 'build') return;
+    stopTimer();
+    secondsLeft = timedOut ? 0 : Math.max(0, (endsAt - performance.now()) / 1000);
+    // Copies, so a drag still in progress cannot change the submitted shape.
     pieces = pieces.map((p) => Object.freeze({ ...p }));
     selected = null;
     $('pin-country').textContent = OW_COUNTRIES[round].name;
+    $('lock-note').textContent = timedOut ? "Time's up! Your shape is locked." : 'Your shape is locked.';
     show('pin');
     worldMap.reset();
     renderPin();
-  });
+  }
+
+  $('submit').addEventListener('click', () => { if (pieces.length) submitShape(false); });
 
   // ---- Reveal ----
 
@@ -258,6 +318,8 @@
       .clipAngle(100);
     const path = geo.geoPath(projection);
     el('path', { d: path(land), fill: '#d8cfa8', stroke: '#8d845f' }, svg);
+    const outlineReal = () => el('path', { d: path(country.geometry), fill: 'none', stroke: '#c21f1f', 'stroke-width': 3, 'stroke-linejoin': 'round' }, svg);
+    if (!result.player) { outlineReal(); return; }
     // Lay the player's shape on the real country: same area centre and area, rotation untouched.
     const real = S.outline([S.projectedRing(geo, country.geometry, projection)]);
     const k = real.sizeRoot / result.player.sizeRoot;
@@ -265,7 +327,7 @@
     const [rx, ry] = real.center;
     const layer = el('g', { transform: `translate(${rx} ${ry}) scale(${k}) translate(${-px} ${-py})`, opacity: 0.8 }, svg);
     for (const piece of pieces) drawPiece(animalById.get(piece.id), layer, { transform: transformOf(piece) });
-    el('path', { d: path(country.geometry), fill: 'none', stroke: '#c21f1f', 'stroke-width': 3, 'stroke-linejoin': 'round' }, svg);
+    outlineReal();
   }
 
   function drawLocator(country) {
@@ -286,12 +348,17 @@
     const result = S.shapeScore(polygons, S.projectedRing(geo, country.geometry, flat));
     const km = S.distanceKm(geo, pin, country.geometry);
     const location = S.locationBonus(km);
-    results.push({ name: country.name, shape: result.score, location });
+    const time = S.timeBonus(result.score, secondsLeft);
+    const outcome = { name: country.name, shape: result.score, time, location };
+    results.push(outcome);
     updateHeader();
     show('reveal');
     $('reveal-country').textContent = country.name;
     $('reveal-note').textContent = country.note;
     $('shape-score').textContent = `${result.score} / 100`;
+    $('time-score').textContent = `+${time}`;
+    $('time-note').textContent = `${Math.round((secondsLeft / S.TUNING.roundSeconds) * 100)}% of your time was left.`;
+    $('round-score').textContent = `${roundScore(outcome)}`;
     $('location-score').textContent = `+${location} / ${S.TUNING.locationMax}`;
     $('location-note').textContent = km === 0
       ? 'Your pin is inside the country.'
@@ -309,16 +376,28 @@
     }
     $('results').replaceChildren(...results.map((r) => {
       const row = document.createElement('tr');
-      for (const value of [r.name, r.shape, `+${r.location}`]) row.insertCell().textContent = value;
+      for (const value of [r.name, r.shape, `+${r.time}`, `+${r.location}`, roundScore(r)]) row.insertCell().textContent = value;
       return row;
     }));
-    const total = results.reduce((sum, r) => sum + r.shape + r.location, 0);
-    $('final').textContent = `${total} / ${results.length * (100 + S.TUNING.locationMax)}`;
+    const total = totalScore();
+    $('final').textContent = `${total} / ${S.baseTotal(results.length)}`;
+    const bonus = results.reduce((sum, r) => sum + r.time + r.location, 0);
+    $('bonus-line').textContent = `Includes ${bonus} bonus points, earned on top of the shape score.`;
+    const rank = OWRanks.rankFor(total);
+    $('rank-name').textContent = rank.name;
+    $('rank-line').textContent = rank.line;
+    $('ladder').replaceChildren(...[...OWRanks.RANKS].reverse().map((tier) => {
+      const item = document.createElement('li');
+      item.classList.toggle('mine', tier === rank);
+      for (const value of [tier.name, `${tier.min}+`]) item.appendChild(document.createElement('span')).textContent = value;
+      return item;
+    }));
     show('summary');
   });
 
   $('again').addEventListener('click', () => { round = 0; results = []; startRound(); });
   window.addEventListener('resize', () => { renderHandles(); renderPin(); });
+  $('start').addEventListener('click', startRound);
 
-  startRound();
+  show('intro');
 })();

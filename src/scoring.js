@@ -1,13 +1,17 @@
-// Pure scoring rules: shape resemblance and location bonus. No DOM; d3-geo is passed in.
+// Pure scoring rules: shape resemblance, time bonus and location bonus. No DOM; d3-geo is
+// passed in. The time bonus adds the shape score times the fraction of build time left.
 //
 // Shape: rasterise the union of the pieces, keep the outer outline of every separate
 // group (enclosed gaps are filled), standardise to area 1 with the area centroid at the
 // origin (rotation is NOT removed), then take the symmetric RMS of nearest-point
-// distances between the two outlines. A circle scores 0 and a perfect match 100.
+// distances between the two outlines. A perfect match scores 100. The score reaches 0 at
+// `leniency` times the error of a plain circle, so a circle itself earns a little.
 (function (root) {
   const TUNING = {
     grid: 160,           // raster cells along the longer side
-    locationMax: 20,     // bonus for a pin inside the country
+    leniency: 1.25,      // higher is kinder; at 1.25 a circle scores 20
+    roundSeconds: 60,    // time allowed to build each country
+    locationMax: 10,     // bonus for a pin inside the country
     locationFadeKm: 3000, // outside the country the bonus reaches 0 at this distance
   };
   const EARTH_KM = 6371;
@@ -106,9 +110,17 @@
     if (!player) return { score: 0, error: null, player: null, target };
     const error = rmsDifference(player, target);
     const circleError = rmsDifference(outline([CIRCLE]), target);
-    const score = Math.round(100 * Math.max(0, 1 - error / circleError));
+    const score = Math.round(100 * Math.max(0, 1 - error / (TUNING.leniency * circleError)));
     return { score, error, player, target };
   }
+
+  function timeBonus(shape, secondsLeft) {
+    return Math.round(shape * Math.min(1, Math.max(0, secondsLeft / TUNING.roundSeconds)));
+  }
+
+  // The "out of" figure counts shape points only. Time and location bonuses come on top,
+  // so a total may exceed it.
+  const baseTotal = (rounds) => rounds * 100;
 
   // Equal-area projection centred on the country, so north is up at its middle.
   function countryProjection(geo, geometry) {
@@ -145,7 +157,7 @@
     return Math.max(0, Math.floor(TUNING.locationMax * (1 - km / TUNING.locationFadeKm)));
   }
 
-  const api = { TUNING, placePiece, outline, rmsDifference, shapeScore, countryProjection, projectedRing, distanceKm, locationBonus };
+  const api = { TUNING, placePiece, outline, rmsDifference, shapeScore, timeBonus, baseTotal, countryProjection, projectedRing, distanceKm, locationBonus };
   root.OWScoring = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

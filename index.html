@@ -13,21 +13,60 @@
     <p id="total"></p>
   </header>
 
-  <main id="build" class="screen">
+  <main id="intro" class="screen">
+    <section>
+      <h2>How to play</h2>
+      <ol>
+        <li><b>Build.</b> You get a country's name. Arrange the animals into its outline, from memory.
+          North is up. Use as few or as many animals as you like.</li>
+        <li><b>Shape your pieces.</b> Drag a piece to move it. On its circle, drag <b>⟳</b> to rotate,
+          drag <b>⤡</b> to resize, or tap <b>✕</b> to delete it. Drag the grid to pan; scroll to zoom.</li>
+        <li><b>Beat the clock.</b> Each country is announced first. Click, or press Space or Enter,
+          to start the clock. You have up to <b>1 minute</b>. When time runs out, your shape is
+          submitted as it is.</li>
+        <li><b>Pin it.</b> Drop a pin where you think the country is. This step is not timed.</li>
+        <li><b>Score.</b> Your shape earns up to 100 points. Only shape and tilt count, not where or
+          how big you build, and stray pieces count against you. Submit early for a time bonus: your
+          shape score times the share of time left (80 points with half the time left adds 40). Your
+          pin earns a bonus of up to 10. The final score is shown out of 500 shape points, and both
+          bonuses come on top.</li>
+        <li><b>Rank.</b> After five countries, your total earns you an AI model rank.</li>
+      </ol>
+      <p>There are five countries. No clock is running yet.</p>
+      <button id="start" type="button" class="primary">Start game</button>
+    </section>
+  </main>
+
+  <main id="splash" class="screen" hidden>
+    <section>
+      <p id="splash-round"></p>
+      <p class="splash-lead">Next up, build</p>
+      <h2 id="splash-country" aria-live="polite"></h2>
+      <p id="splash-note" class="note"></p>
+      <button id="go" type="button" class="primary">Start the clock</button>
+      <p class="help">Click anywhere here, or press Space or Enter. You have up to 1 minute.</p>
+    </section>
+  </main>
+
+  <main id="build" class="screen" hidden>
     <aside>
       <h2>Build <span id="country"></span></h2>
       <p id="country-note" class="note"></p>
-      <p>Shape these animals into the country's outline, from memory. North is up.
-        Use as few or as many as you like.</p>
+      <p>Build its outline from memory within 1 minute. North is up.</p>
       <div id="tray"></div>
       <div class="row">
         <button id="remove" type="button">Remove piece</button>
         <button id="clear" type="button">Clear all</button>
       </div>
       <button id="submit" type="button" class="primary">Submit shape</button>
-      <p class="help">Drag a piece to move it. Drag <b>⟳</b> to rotate and <b>⤡</b> to resize.
-        Drag the grid to pan; scroll to zoom.<br>Keys: Q / E rotate, + / − resize, Delete removes.</p>
-      <p class="help">Only shape and tilt count, not where or how big you build. Stray pieces count against you.</p>
+      <ul class="help">
+        <li>Use as few or as many animals as you like.</li>
+        <li>Drag a piece to move it. On its circle: <b>⟳</b> rotate, <b>⤡</b> resize, <b>✕</b> delete.</li>
+        <li>Drag the grid to pan; scroll to zoom.</li>
+        <li>Keys: Q / E rotate, + / − resize, Delete removes.</li>
+        <li>Submit early for a time bonus. At 0, your shape is submitted. Pinning is not timed.</li>
+        <li>Only shape and tilt count, not place or size. Stray pieces count against you.</li>
+      </ul>
     </aside>
     <div class="stage">
       <svg id="board" aria-label="Building grid">
@@ -45,13 +84,14 @@
         <button type="button" data-zoom="board:0.8" aria-label="Zoom out">−</button>
       </div>
       <div class="north">▲<br>N</div>
+      <div id="timer" role="timer" aria-label="Seconds left"></div>
     </div>
   </main>
 
   <main id="pin" class="screen" hidden>
     <aside>
       <h2>Where is <span id="pin-country"></span>?</h2>
-      <p>Your shape is locked. Click the map to drop a pin. Click again to move it.</p>
+      <p><span id="lock-note"></span> Click the map to drop a pin. Click again to move it.</p>
       <button id="confirm" type="button" class="primary">Confirm pin</button>
       <p class="help">Drag to pan; scroll to zoom.</p>
     </aside>
@@ -70,8 +110,11 @@
       <p id="reveal-note" class="note"></p>
       <dl>
         <dt>Shape</dt><dd id="shape-score"></dd>
+        <dt>Time bonus</dt><dd id="time-score"></dd>
         <dt>Location bonus</dt><dd id="location-score"></dd>
+        <dt>Round total</dt><dd id="round-score"></dd>
       </dl>
+      <p id="time-note" class="help"></p>
       <p id="location-note"></p>
       <svg id="locator" viewBox="0 0 400 210" aria-label="Your pin and the country"></svg>
       <button id="next" type="button" class="primary"></button>
@@ -85,8 +128,14 @@
   <main id="summary" class="screen" hidden>
     <section>
       <h2>Journey complete</h2>
-      <table><thead><tr><th>Country</th><th>Shape</th><th>Location</th></tr></thead><tbody id="results"></tbody></table>
+      <table><thead><tr><th>Country</th><th>Shape</th><th>Time</th><th>Location</th><th>Total</th></tr></thead><tbody id="results"></tbody></table>
       <p id="final"></p>
+      <p id="bonus-line" class="help"></p>
+      <p class="rank-lead">Your AI model rank</p>
+      <p id="rank-name"></p>
+      <p id="rank-line"></p>
+      <ol id="ladder" aria-label="All ranks, highest first"></ol>
+      <p class="help">Ranks are just for fun, not a measure of any model. Not affiliated with or endorsed by any model maker.</p>
       <button id="again" type="button" class="primary">Play again</button>
     </section>
   </main>
@@ -106,6 +155,7 @@
   <script src="data/land.js"></script>
   <script src="src/animals.js"></script>
   <script src="src/scoring.js"></script>
+  <script src="src/ranks.js"></script>
   <script src="src/view.js"></script>
   <script src="src/game.js"></script>
 </body>

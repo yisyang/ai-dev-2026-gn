@@ -6,6 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const S = require('../src/scoring.js');
 const animals = require('../src/animals.js');
+const { RANKS, rankFor } = require('../src/ranks.js');
 
 // Load the browser builds and data exactly as index.html does.
 const page = vm.createContext({});
@@ -32,17 +33,18 @@ test('N-001: five fixed countries and ten animals', () => {
 });
 
 for (const country of countries) {
-  test(`N-002: ${country.name} ignores position and size, counts rotation, rejects a circle`, () => {
+  test(`N-002: ${country.name} ignores position and size, counts rotation, scores a circle low`, () => {
     const ring = ringOf(country);
     assert.strictEqual(S.shapeScore([ring], ring).score, 100);
     assert.ok(S.shapeScore([move(ring, { scale: 3.7, dx: 900, dy: -400 })], ring).score >= 90);
     const slight = S.shapeScore([move(ring, { turn: 0.1 })], ring).score;
     const upsideDown = S.shapeScore([move(ring, { turn: Math.PI })], ring).score;
     assert.ok(slight > upsideDown, `slight ${slight} vs upside down ${upsideDown}`);
-    assert.ok(S.shapeScore([circle], ring).score <= 3);
+    const blob = S.shapeScore([circle], ring).score;
+    assert.ok(blob >= 17 && blob <= 23, `circle scored ${blob}`);
     for (const animal of animals) {
       const one = S.placePiece(animal, { x: 0, y: 0, angle: 0, size: 100 });
-      assert.ok(S.shapeScore([one], ring).score < 60, `${animal.name} alone scores too high`);
+      assert.ok(S.shapeScore([one], ring).score < 70, `${animal.name} alone scores too high`);
     }
   });
 }
@@ -63,6 +65,11 @@ test('N-002: separate groups count and enclosed gaps do not', () => {
   assert.ok(S.shapeScore([square, box(250, 0, 30, 30)], square).error > alone + 0.05, 'a stray piece hurts');
 });
 
+test('N-002: grading is lenient toward rough attempts but a perfect match is still 100', () => {
+  assert.strictEqual(S.TUNING.leniency, 1.25);
+  assert.strictEqual(S.shapeScore([circle], circle).score, 100);
+});
+
 test('N-002: nothing built scores zero', () => {
   assert.strictEqual(S.shapeScore([], circle).score, 0);
 });
@@ -76,4 +83,31 @@ test('N-002: location bonus is full inside and shrinks with distance', () => {
   assert.ok(S.locationBonus(near) < S.TUNING.locationMax);
   assert.ok(S.locationBonus(near) > S.locationBonus(far));
   assert.strictEqual(S.locationBonus(far), 0);
+});
+
+test('N-002: the time bonus is the shape score times the share of time left', () => {
+  assert.strictEqual(S.TUNING.roundSeconds, 60);
+  assert.strictEqual(S.timeBonus(80, 30), 40);
+  assert.strictEqual(S.timeBonus(80, 60), 80);
+  assert.strictEqual(S.timeBonus(80, 0), 0);
+  assert.strictEqual(S.timeBonus(0, 60), 0);
+});
+
+test('N-002: bonuses sit on top of a total out of 500', () => {
+  assert.strictEqual(S.baseTotal(countries.length), 500);
+  assert.strictEqual(S.TUNING.locationMax, 10);
+  assert.strictEqual(S.locationBonus(0), 10);
+});
+
+test('N-002: a higher total never earns a lower rank', () => {
+  assert.strictEqual(RANKS[0].min, 0);
+  for (let i = 1; i < RANKS.length; i++) assert.ok(RANKS[i].min > RANKS[i - 1].min);
+  assert.deepStrictEqual(RANKS.map((r) => `${r.name} ${r.min}`), [
+    'ELIZA 0', 'GPT-2 100', 'GPT-3 200', 'Claude Haiku 5.5 300',
+    'Claude Sonnet 5.5 400', 'Claude Opus 5.5 500', 'Claude Fable 5.2 600',
+  ]);
+  for (const [i, tier] of RANKS.entries()) {
+    assert.strictEqual(rankFor(tier.min), tier);
+    if (i) assert.strictEqual(rankFor(tier.min - 1), RANKS[i - 1]);
+  }
 });

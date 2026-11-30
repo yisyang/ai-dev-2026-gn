@@ -3,7 +3,9 @@
 **Play it:** <https://yisyang.github.io/ai-dev-2026-gn/>
 
 A map puzzle: build a country's outline out of animals, pin it on a world map, then
-see your shape laid over the real one. Five rounds: US (continental) and China (mainland)
+see your shape laid over the real one. Instructions come first. Each country is announced
+before its one-minute clock starts; submitting early earns a time bonus. Pinning is not
+timed. Your total earns an AI model name as a just-for-fun rank. Five rounds: US (continental) and China (mainland)
 (easy), Brazil (mainland) and France (European mainland) (medium), South Africa
 (mainland) (hard).
 
@@ -32,6 +34,7 @@ node --test tests/*.test.js
 | Path | Holds |
 | --- | --- |
 | `src/scoring.js` | Shape and location scoring, with its tunable values. No DOM. |
+| `src/ranks.js` | End-of-game rank tiers. |
 | `src/animals.js` | The ten animal outlines. |
 | `src/view.js` | SVG pan and zoom. |
 | `src/game.js` | Screens, piece controls and round flow. |
