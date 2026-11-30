@@ -248,7 +248,7 @@
   // A click on the button bubbles up to here too.
   $('splash').addEventListener('click', beginBuilding);
   document.addEventListener('keydown', (event) => {
-    if (phase !== 'splash' || (event.key !== ' ' && event.key !== 'Enter') || event.target.closest?.('a')) return;
+    if (phase !== 'splash' || (event.key !== ' ' && event.key !== 'Enter') || event.target.closest?.('a, #mute')) return;
     // Stops the focused button from also firing; a held-down key must not skip the splash.
     event.preventDefault();
     if (!event.repeat) beginBuilding();

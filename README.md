@@ -34,6 +34,8 @@ node --test tests/*.test.js
 | Path | Holds |
 | --- | --- |
 | `src/scoring.js` | Shape and location scoring, with its tunable values. No DOM. |
+| `src/music.js` | Background music and the mute button. |
+| `public/assets/` | Media files, such as the background music. |
 | `src/ranks.js` | End-of-game rank tiers. |
 | `src/animals.js` | The ten animal outlines. |
 | `src/view.js` | SVG pan and zoom. |
