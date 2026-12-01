@@ -395,6 +395,51 @@
     el('circle', { cx: x, cy: y, r: 5, fill: '#1d3a52', stroke: '#fff', 'stroke-width': 2 }, svg);
   }
 
+  // The round's comment fills the screen, then shrinks into its place in the sidebar
+  // and the rest of the results appear.
+  const SPOTLIGHT_MS = 2000;
+  const LANDING_MS = 600; // matches the transition in style.css
+
+  function spotlight(line) {
+    const screen = $('reveal');
+    const home = $('verdict');
+    const overlay = $('spotlight');
+    const flyer = $('spotlight-line');
+    screen.classList.add('spotlit');
+    screen.inert = true; // nothing underneath can be used until the comment has landed
+    home.classList.add('away');
+    screen.querySelector('aside').scrollTop = 0;
+    overlay.classList.remove('landing');
+    overlay.hidden = false;
+    flyer.textContent = line;
+    // The flying copy has the sidebar text's own box, so the lines wrap the same way and
+    // it only has to be moved and scaled.
+    const box = home.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(home);
+    const scale = Math.max(1, Math.min(
+      72 / parseFloat(getComputedStyle(home).fontSize),
+      (window.innerWidth * 0.86) / words.getBoundingClientRect().width,
+      (window.innerHeight * 0.6) / box.height,
+    ));
+    const dx = window.innerWidth / 2 - (box.x + box.width / 2);
+    const dy = window.innerHeight / 2 - (box.y + box.height / 2);
+    Object.assign(flyer.style, {
+      left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`,
+      transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
+    });
+    setTimeout(() => {
+      overlay.classList.add('landing');
+      flyer.style.transform = 'none';
+      setTimeout(() => {
+        overlay.hidden = true;
+        home.classList.remove('away');
+        screen.classList.remove('spotlit');
+        screen.inert = false;
+      }, LANDING_MS);
+    }, SPOTLIGHT_MS);
+  }
+
   $('confirm').addEventListener('click', () => {
     if (phase !== 'pin' || !pin) return;
     const country = OW_COUNTRIES[round];
@@ -423,6 +468,7 @@
     $('next').textContent = round + 1 < OW_COUNTRIES.length ? 'Next country' : 'See final score';
     drawOverlay(country, result);
     drawLocator(country);
+    spotlight(verdict);
   });
 
   $('next').addEventListener('click', () => {
