@@ -13,13 +13,12 @@
 
   const rankFor = (total) => RANKS.filter((rank) => total >= rank.min).pop();
 
-  // The line shown after each round. The lowest shape scores always get SLOP, other
-  // scores under PASS get a machine-learning jab, and the rest get praise.
-  const LOW_SHAPE = 20;
+  // The line shown after each round. Shape scores under PASS get a random
+  // machine-learning jab, and the rest get praise.
   const PASS = 50;
   const GREAT = 75;
-  const SLOP = 'Slop is generic, not wrong';
   const INSULTS = [
+    'Pure slop. That could be any country.',
     'Memory that doesn’t stick. Did you even save this country?',
     'So many loose ends. Who approved this merge?',
     '“Works on my country.” It does not work on this one.',
@@ -36,7 +35,6 @@
 
   // earlier: the lines already shown in this game. A jab is not repeated within one game.
   function verdictFor(shape, earlier, random = Math.random) {
-    if (shape <= LOW_SHAPE) return SLOP;
     if (shape >= PASS) return shape >= GREAT ? 'Wonderful likeness!' : 'Nice shape!';
     const unused = INSULTS.filter((line) => !earlier.includes(line));
     const pool = unused.length ? unused : INSULTS;

@@ -112,17 +112,16 @@ test('N-002: a higher total never earns a lower rank', () => {
   }
 });
 
-test('N-002: round lines are slop up to 20, unrepeated jabs under 50, then praise', () => {
-  const slop = 'Slop is generic, not wrong';
-  assert.strictEqual(verdictFor(0, []), slop);
-  assert.strictEqual(verdictFor(20, []), slop);
+test('N-002: any score under 50 gets a random jab that is not repeated, then praise', () => {
   for (const random of [() => 0, () => 0.999]) {
     const shown = [];
-    for (const score of [21, 49, 30, 40, 45]) shown.push(verdictFor(score, shown, random));
-    assert.ok(!shown.includes(slop));
+    for (const score of [0, 20, 21, 40, 49]) shown.push(verdictFor(score, shown, random));
     assert.ok(shown.every((line) => typeof line === 'string' && !/likeness|Nice shape/.test(line)));
     assert.strictEqual(new Set(shown).size, 5);
   }
+  // The slop line is one of the pool at every low score, not tied to the lowest ones.
+  for (const score of [0, 49]) assert.match(verdictFor(score, [], () => 0), /slop/i);
+  assert.doesNotMatch(verdictFor(0, [], () => 0.999), /slop/i);
   assert.strictEqual(verdictFor(50, []), 'Nice shape!');
   assert.strictEqual(verdictFor(75, []), 'Wonderful likeness!');
 });
