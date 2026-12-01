@@ -1,8 +1,10 @@
 // Game flow and DOM: instructions, then for five rounds splash -> build (timed) -> submit
 // or time out (locks the shape) -> pin (untimed) -> reveal, then the final rank.
-// All scoring decisions live in scoring.js.
+// All scoring decisions live in scoring.js, the choice of countries in rounds.js, and
+// the screens about saved games in records.js.
 (function () {
   const { el, zoomable, gestures } = OWView;
+  const { drawPiece, transformOf, drawComparison } = OWArt;
   const S = OWScoring;
   const R = OWReplay;
   const geo = d3;
@@ -11,7 +13,12 @@
   const land = topojson.feature(OW_LAND_TOPOLOGY, OW_LAND_TOPOLOGY.objects.land);
   const animalById = new Map(OW_ANIMALS.map((a) => [a.id, a]));
   const bestGames = OWLocalBoard.createBoard({ geo, countries: OW_COUNTRIES, animalById, getStorage: () => window.localStorage });
+  const records = OWRecords.createRecords({
+    bestGames,
+    drawShapes: (svg, country, shape) => drawComparison(svg, { geo, land, geometry: country.geometry, pieces: shape, animalById }),
+  });
 
+  let lineUp = [];     // this game's countries, one a round
   let round = 0;
   let results = [];
   let phase = 'intro';
@@ -42,9 +49,9 @@
 
   function updateHeader() {
     const total = totalScore();
-    $('round').textContent = `Round ${round + 1} of ${OW_COUNTRIES.length} · ${OW_COUNTRIES[round].difficulty}`;
+    $('round').textContent = `Round ${round + 1} of ${lineUp.length} · ${lineUp[round].difficulty}`;
     $('total').textContent = `Total: ${total}`;
-    $('dots').replaceChildren(...OW_COUNTRIES.map((_, i) => {
+    $('dots').replaceChildren(...lineUp.map((_, i) => {
       const dot = document.createElement('i');
       dot.className = i < results.length ? 'done' : i === round ? 'current' : '';
       return dot;
@@ -53,20 +60,6 @@
 
   // ---- Building ----
 
-  function drawPiece(animal, parent, attributes) {
-    const group = el('g', attributes, parent);
-    const art = el('g', { transform: animal.artTransform }, group);
-    el('path', { d: animal.path, fill: animal.fill, stroke: 'none' }, art);
-    for (const [tag, detail] of animal.details) el(tag, detail, art);
-    // Outline last, so decorations never cover it.
-    el('path', {
-      d: animal.path, fill: 'none', stroke: animal.ink, 'stroke-width': 2.2,
-      'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
-    }, art);
-    return group;
-  }
-
-  const transformOf = (p) => `translate(${p.x} ${p.y}) rotate(${(p.angle * 180) / Math.PI}) scale(${p.size})`;
   const findPiece = (id) => pieces.find((p) => p.id === id);
 
   // Every change to the pieces is recorded, with the values the game actually uses.
@@ -288,13 +281,13 @@
 
   // Announces the country. Nothing is timed until the player moves on.
   function startRound() {
-    const country = OW_COUNTRIES[round];
+    const country = lineUp[round];
     pieces = [];
     selected = null;
     pin = null;
     $('country').textContent = country.name;
     $('country-note').textContent = country.note;
-    $('splash-round').textContent = `Round ${round + 1} of ${OW_COUNTRIES.length} · ${country.difficulty}`;
+    $('splash-round').textContent = `Round ${round + 1} of ${lineUp.length} · ${country.difficulty}`;
     $('splash-country').textContent = country.name;
     $('splash-note').textContent = country.note;
     updateHeader();
@@ -374,7 +367,7 @@
     // Copies, so a drag still in progress cannot change the submitted shape.
     pieces = pieces.map((p) => Object.freeze({ ...p }));
     selected = null;
-    $('pin-country').textContent = OW_COUNTRIES[round].name;
+    $('pin-country').textContent = lineUp[round].name;
     $('lock-note').textContent = timedOut ? "Time's up! Your shape is locked." : 'Your shape is locked.';
     show('pin');
     drawMine();
@@ -401,31 +394,6 @@
   $('submit').addEventListener('click', () => { if (pieces.length) submitShape(false); });
 
   // ---- Reveal ----
-
-  function drawOverlay(country, result) {
-    const svg = $('overlay');
-    svg.replaceChildren();
-    const projection = S.countryProjection(geo, country.geometry)
-      .fitExtent([[150, 110], [650, 490]], country.geometry)
-      .clipAngle(100);
-    const path = geo.geoPath(projection);
-    el('path', { d: path(land), fill: '#d8cfa8', stroke: '#8d845f' }, svg);
-    // A pale halo under the red line keeps it readable on top of the animals.
-    const outlineReal = () => {
-      for (const [stroke, width] of [['#fff', 6], ['#c21f1f', 3]]) {
-        el('path', { class: 'real-line', d: path(country.geometry), fill: 'none', stroke, 'stroke-width': width, 'stroke-linejoin': 'round' }, svg);
-      }
-    };
-    if (!result.player) { outlineReal(); return; }
-    // Lay the player's shape on the real country: same area centre and area, rotation untouched.
-    const real = S.outline([S.projectedRing(geo, country.geometry, projection)]);
-    const k = real.sizeRoot / result.player.sizeRoot;
-    const [px, py] = result.player.center;
-    const [rx, ry] = real.center;
-    const layer = el('g', { transform: `translate(${rx} ${ry}) scale(${k}) translate(${-px} ${-py})`, opacity: 0.8 }, svg);
-    for (const piece of pieces) drawPiece(animalById.get(piece.id), layer, { transform: transformOf(piece) });
-    outlineReal();
-  }
 
   function drawLocator(country) {
     const svg = $('locator');
@@ -486,7 +454,7 @@
 
   $('confirm').addEventListener('click', () => {
     if (phase !== 'pin' || !pin) return;
-    const country = OW_COUNTRIES[round];
+    const country = lineUp[round];
     const result = S.scorePieces(geo, pieces, animalById, country.geometry);
     const km = S.distanceKm(geo, pin, country.geometry);
     const location = S.locationBonus(km);
@@ -494,7 +462,7 @@
     const verdict = OWRanks.verdictFor(result.score, results.map((r) => r.verdict));
     const outcome = { name: country.name, shape: result.score, time, location, verdict };
     // What the leaderboard saves, and checks these scores against.
-    outcome.played = { events: recorder.events, pieces: R.finalPieces(pieces), pin: [...pin], scores: { shape: result.score, time, location } };
+    outcome.played = { country: country.id, events: recorder.events, pieces: R.finalPieces(pieces), pin: [...pin], scores: { shape: result.score, time, location } };
     results.push(outcome);
     updateHeader();
     show('reveal');
@@ -509,14 +477,14 @@
     $('location-note').textContent = km === 0
       ? 'Your pin is inside the country.'
       : `Your pin is about ${Math.max(10, Math.round(km / 10) * 10).toLocaleString()} km away.`;
-    $('next').textContent = round + 1 < OW_COUNTRIES.length ? 'Next country' : 'See final score';
-    drawOverlay(country, result);
+    $('next').textContent = round + 1 < lineUp.length ? 'Next country' : 'See final score';
+    drawComparison($('overlay'), { geo, land, geometry: country.geometry, pieces, animalById });
     drawLocator(country);
     spotlight(verdict);
   });
 
   $('next').addEventListener('click', () => {
-    if (round + 1 < OW_COUNTRIES.length) {
+    if (round + 1 < lineUp.length) {
       round++;
       startRound();
       return;
@@ -541,63 +509,11 @@
     }));
     $('round').textContent = '';
     show('summary');
-    saveGame(total);
+    records.finished({ total, rounds: results.map((r) => r.played) });
   });
 
-  // ---- Leaderboard ----
-
-  let latestAt = null; // when the game just finished was played; marks it on the list
-
-  // A finished game saves itself. It is kept only if it makes the list.
-  async function saveGame(total) {
-    const at = new Date().toISOString();
-    latestAt = at;
-    $('board-status').textContent = 'Checking and saving your game…';
-    let message;
-    try {
-      const place = await bestGames.add({ at, total, rounds: results.map((r) => r.played) });
-      message = place
-        ? `Saved in this browser as #${place} of your best games.`
-        : `Not saved: it didn’t make your ${OWLocalBoard.LIMIT} best games.`;
-    } catch (error) {
-      console.warn(error);
-      message = error.unverified
-        ? 'Not saved: its scores couldn’t be verified from the recorded play.'
-        : 'Not saved: this browser blocks storage, or its storage is full.';
-    }
-    if (latestAt === at) $('board-status').textContent = message;
-  }
-
-  function renderBoardRows(games) {
-    $('board-rows').replaceChildren(...games.map((game, i) => {
-      const row = document.createElement('tr');
-      row.classList.toggle('mine', game.at === latestAt);
-      const sum = (...keys) => game.rounds.reduce((all, r) => all + keys.reduce((some, key) => some + r.scores[key], 0), 0);
-      const played = new Date(game.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-      for (const value of [i + 1, played, sum('shape'), `+${sum('time', 'location')}`, game.total]) row.insertCell().textContent = value;
-      return row;
-    }));
-  }
-
-  async function openBoard() {
-    $('board-rows').replaceChildren();
-    $('board-note').textContent = 'Checking saved games…';
-    $('board-dialog').showModal();
-    try {
-      const games = await bestGames.list();
-      renderBoardRows(games);
-      $('board-note').textContent = games.length
-        ? 'Saved only in this browser.'
-        : 'No saved games yet. Finish all five rounds to save one here.';
-    } catch (error) {
-      console.warn(error);
-      $('board-note').textContent = 'This browser isn’t letting the game read saved scores.';
-    }
-  }
-
-  for (const button of document.querySelectorAll('[data-open-board]')) button.addEventListener('click', openBoard);
-
   function newGame() {
+    lineUp = OWRounds.pickRounds(OW_COUNTRIES);
     round = 0;
     results = [];
     startRound();

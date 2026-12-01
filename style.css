@@ -137,12 +137,45 @@ td:last-child { font-weight: 800; }
 #ladder li.mine { background: var(--coral); color: #fff; font-weight: 700; }
 
 #intro button[data-open-board] { margin-left: 8px; }
-#board-dialog { min-width: min(480px, 92vw); max-height: 86vh; padding: 16px 22px; text-align: center; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 50px #0005; }
-#board-dialog::backdrop { background: #162d4299; }
-#board-dialog h2 { margin: 0 0 8px; }
+dialog { max-height: 86vh; max-height: 86dvh; padding: 16px 22px; text-align: center; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 50px #0005; }
+dialog::backdrop { background: #162d4299; }
+dialog h2 { margin: 0 0 8px; }
+dialog form { margin-top: 10px; }
+#board-dialog { min-width: min(560px, 92vw); }
 #board-dialog td:nth-child(2), #board-dialog th:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#board-dialog td:last-child { text-align: right; }
+#board-dialog td:nth-child(5) { font-weight: 800; }
+#board-dialog td small { display: block; font-size: 11px; font-weight: 400; opacity: .75; }
+#board-dialog .player { font-weight: 700; }
+#board-dialog .player.none { font-weight: 400; font-style: italic; }
+#board-dialog td button { padding: 4px 10px; font-size: 13px; }
 #board-dialog tr.mine { background: var(--coral); color: #fff; }
-#board-dialog form { margin-top: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#shapes-dialog { width: min(1040px, 96vw); max-width: 96vw; padding-bottom: 0; }
+#shapes-dialog p { margin: 4px 0; }
+#shapes-dialog .key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; font-size: 13px; }
+#shapes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 10px 0 6px; padding: 0; list-style: none; }
+#shapes li { flex: 0 1 310px; min-width: 0; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+#shapes h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.25; }
+#shapes svg { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--sea); border-radius: 8px; }
+/* The same screen widths at any picture size, so the real outline stays easy to see. */
+#shapes .real-line { vector-effect: non-scaling-stroke; stroke-width: 4px; }
+#shapes .real-line + .real-line { stroke-width: 2px; }
+#shapes li p { font-size: 12.5px; }
+#shapes-dialog .credit { font-size: 11px; color: var(--muted); }
+/* Always in reach, however far the pictures scroll. */
+#shapes-dialog form { position: sticky; bottom: 0; margin: 0 -22px; padding: 8px 0 12px; background: var(--card); border-top: 1px solid var(--line); }
+
+#compare { margin-top: 4px; }
+#name-form { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; margin: 6px 0 0; }
+#name-form label { font-weight: 700; }
+/* A long status wraps under the scores instead of widening their column. */
+#board-status { max-width: 360px; margin-inline: auto !important; }
+/* 16px or more, so a phone does not zoom in on the field. */
+#player-name { width: 220px; max-width: 100%; padding: 7px 10px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 1px solid #c9bfa9; border-radius: 10px; }
+#player-name:focus-visible { outline: 3px solid #ffb02e; outline-offset: 1px; }
+.rounds-line { margin: -6px 0 12px; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
@@ -165,6 +198,8 @@ td:last-child { font-weight: 800; }
   #locator { max-height: 17vh; }
   td, th { padding-top: 2px; padding-bottom: 2px; }
   #rank-name { font-size: 24px; }
+  #player-name { padding-top: 4px; padding-bottom: 4px; }
+  #name-form button, #compare { padding-top: 5px; padding-bottom: 5px; }
 }
 
 /* Touch screens have no keyboard to describe. */
@@ -198,6 +233,7 @@ td:last-child { font-weight: 800; }
   #intro button[data-open-board] { margin: 10px auto 0; }
   /* Always within reach while the instructions scroll. */
   #intro #start { position: sticky; bottom: 4px; z-index: 1; }
+  .rounds-line { font-size: 12.5px; }
   #splash button { width: 100%; max-width: 280px; }
 
   /* The side panels dissolve so their parts can be placed around the map. */
@@ -252,10 +288,18 @@ td:last-child { font-weight: 800; }
   #summary #final { font-size: 28px; }
   #summary button { min-height: 44px; margin: 4px 2px; }
 
-  #board-dialog { min-width: 0; width: calc(100vw - 16px); max-width: 480px; padding: 12px 8px; }
-  #board-dialog td, #board-dialog th { padding: 5px 4px; font-size: 13px; }
-  #board-dialog th { font-size: 10px; }
-  #board-dialog form button { min-height: 44px; min-width: 120px; }
+  #board-dialog { min-width: 0; width: calc(100vw - 16px); max-width: 480px; padding: 12px 6px; }
+  #board-dialog table { width: 100%; }
+  #board-dialog td, #board-dialog th { padding: 5px 3px; font-size: 13px; }
+  #board-dialog th { font-size: 9.5px; letter-spacing: .02em; }
+  #board-dialog td small { font-size: 10px; }
+  #board-dialog td button { min-height: 40px; padding: 4px 6px; font-size: 12px; }
+  dialog form button { min-height: 44px; min-width: 120px; }
+  #player-name { width: 160px; flex: 1 1 140px; max-width: 220px; }
+  #shapes-dialog { width: calc(100vw - 16px); max-width: 480px; padding: 12px 8px 0; }
+  #shapes-dialog h2 { font-size: 19px; }
+  #shapes li { flex-basis: 100%; }
+  #shapes-dialog form { margin: 0 -8px; }
 }
 
 @media (max-width: 359px) {

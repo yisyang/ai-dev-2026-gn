@@ -7,7 +7,7 @@ const fs = require('fs');
 const vm = require('vm');
 const S = require('../src/scoring.js');
 const R = require('../src/replay.js');
-const { createBoard, KEY, VERSION, LIMIT } = require('../src/board.js');
+const { createBoard, cleanName, KEY, VERSION, LIMIT, NAME_LIMIT } = require('../src/board.js');
 const animals = require('../src/animals.js');
 
 // The game's own map data and libraries, loaded the way the browser loads them.
@@ -42,14 +42,18 @@ const build = (lockAt) => [
 
 const PIN = [-98.5, 39.8]; // inside the continental US
 
+const countryById = new Map(countries.map((c) => [c.id, c]));
+const ASKED = ['us', 'italy', 'japan', 'india', 'peru']; // a game's countries, in order
+
 // A round as the game saves it, recorded and scored the way the game does it.
-function playRound(i, lockAt) {
+function playRound(country, lockAt) {
   const recorder = R.createRecorder(animalById);
   for (const event of build(lockAt)) assert.strictEqual(recorder.add(event), null);
   const pieces = R.finalPieces(recorder.state.pieces.values());
-  const { geometry } = countries[i];
+  const { geometry } = countryById.get(country);
   const shape = S.scorePieces(geo, pieces, animalById, geometry).score;
   return {
+    country,
     events: recorder.events,
     pieces,
     pin: PIN,
@@ -59,8 +63,8 @@ function playRound(i, lockAt) {
 
 const total = (rounds) => rounds.reduce((all, r) => all + r.scores.shape + r.scores.time + r.scores.location, 0);
 
-function playGame(lockAt = 20000, at = '2026-12-01T10:00:00.000Z') {
-  const rounds = countries.map((_, i) => playRound(i, lockAt));
+function playGame(lockAt = 20000, at = '2026-12-01T10:00:00.000Z', asked = ASKED) {
+  const rounds = asked.map((country) => playRound(country, lockAt));
   return { at, total: total(rounds), rounds };
 }
 
@@ -109,6 +113,11 @@ const ALTERATIONS = {
   'times out of order': (g) => { first(g).events[3].t = 1; },
   'no lock': (g) => { first(g).events.pop(); },
   'an event after the lock': (g) => { first(g).events.push({ t: 30000, op: 'clear' }); },
+  'another country claimed for a round': (g) => { first(g).country = 'brazil'; },
+  'a country that does not exist': (g) => { g.rounds[1].country = 'atlantis'; },
+  'a round with no country': (g) => { delete g.rounds[1].country; },
+  'a game that does not start with the US': (g) => { [g.rounds[0], g.rounds[1]] = [g.rounds[1], g.rounds[0]]; },
+  'one country played twice': (g) => { g.rounds[2] = copy(g.rounds[1]); g.total = total(g.rounds); },
   'a missing round': (g) => { g.rounds.pop(); g.total = total(g.rounds); },
   'an extra round': (g) => { g.rounds.push(copy(first(g))); g.total = total(g.rounds); },
   'a date that is not one': (g) => { g.at = 'yesterday-ish'; },
@@ -141,7 +150,7 @@ test('N-003: an edited saved game is hidden, then dropped at the next save', asy
 
 test('N-003: unreadable or meaningless saved data lists nothing and does not block saving', async () => {
   const junk = [null, 5, 'x', {}, { v: VERSION, at: honest.at, total: 0, rounds: [null, null, null, null, null] },
-    { v: VERSION + 1, ...honest }];
+    { v: VERSION + 1, ...honest }, { v: 1, ...honest, rounds: null }];
   const odd = copy(honest);
   first(odd).events[12].key = { toString: 1 };
   junk.push({ v: VERSION, ...odd });
@@ -199,4 +208,57 @@ test('N-003: a fast pointer is merged without changing the pieces or filling the
   const replayed = R.createState();
   for (const event of recorder.events) assert.strictEqual(R.apply(replayed, event, animalById), null);
   assert.deepStrictEqual(R.finalPieces(replayed.pieces.values()), [{ id: 'cat', x: 20000 % 700, y: 20000 % 300, angle: 0, size: 100 }]);
+});
+
+// What the first version of the game saved: no countries or name, because every game
+// asked for the same five in the same order.
+function versionOneGame() {
+  const game = playGame(30000, '2026-11-30T08:00:00.000Z', ['us', 'china', 'brazil', 'france', 'south-africa']);
+  for (const round of game.rounds) delete round.country;
+  return { v: 1, ...game };
+}
+
+test('N-003: a game saved before countries were random is still listed and kept', async () => {
+  const old = versionOneGame();
+  const storage = memory(JSON.stringify([old]));
+  const board = boardOn(storage);
+  assert.deepStrictEqual(await board.list(), [old]);
+  assert.deepStrictEqual(board.lineUp(old).map((c) => c.id), ['us', 'china', 'brazil', 'france', 'south-africa']);
+  await board.add(honest);
+  assert.strictEqual(stored(storage).length, 2);
+});
+
+test('N-003: a game is saved under the typed name, which can change later', async () => {
+  const storage = memory();
+  const board = boardOn(storage);
+  await board.add({ ...honest, name: '  Ada  ' });
+  assert.strictEqual((await board.list())[0].name, 'Ada');
+  assert.strictEqual(board.rename(honest.at, 'Grace Hopper'), true);
+  assert.strictEqual((await board.list())[0].name, 'Grace Hopper');
+  assert.strictEqual((await boardOn(storage).list())[0].name, 'Grace Hopper');
+  assert.strictEqual(board.rename(honest.at, '   '), true);
+  assert.ok(!('name' in (await board.list())[0]));
+  assert.strictEqual(board.rename('2000-01-01T00:00:00.000Z', 'Nobody'), false);
+  assert.strictEqual(stored(storage).length, 1);
+});
+
+test('N-003: naming a game does not make an altered one pass', async () => {
+  const storage = memory(JSON.stringify([{ v: VERSION, ...copy(honest), total: 999 }]));
+  const board = boardOn(storage);
+  assert.deepStrictEqual(await board.list(), []);
+  board.rename(honest.at, 'Cheat');
+  assert.deepStrictEqual(await board.list(), []);
+});
+
+test('N-003: names are tidied to one short line', async () => {
+  assert.strictEqual(NAME_LIMIT, 20);
+  assert.strictEqual(cleanName('x'.repeat(50)), 'x'.repeat(20));
+  assert.strictEqual(cleanName('\u{1F43C}'.repeat(30)), '\u{1F43C}'.repeat(20), 'no emoji is cut in half');
+  assert.strictEqual(cleanName(' Ada \n\t Lovelace\u0000 '), 'Ada Lovelace');
+  assert.strictEqual(cleanName('abc\u202Edef'), 'abc def', 'text cannot be reversed');
+  assert.strictEqual(cleanName('<b>Ada</b>'), '<b>Ada</b>', 'markup is kept as plain text');
+  for (const value of [undefined, null, 5, {}, ['a'], '', ' \n ']) assert.strictEqual(cleanName(value), '');
+  // A name edited into storage is tidied when listed.
+  const storage = memory(JSON.stringify([{ v: VERSION, ...honest, name: 'y'.repeat(500) }]));
+  assert.strictEqual((await boardOn(storage).list())[0].name, 'y'.repeat(20));
 });

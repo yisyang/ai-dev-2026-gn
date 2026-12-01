@@ -37,6 +37,8 @@
           pin earns a bonus of up to 10. The final score is shown out of 500 shape points, and both
           bonuses come on top.</li>
       </ol>
+      <p class="help rounds-line">Five rounds: the US first, then three medium and one hard country, drawn at random
+        each game. The less famous a country, the harder it is rated.</p>
       <button id="start" type="button" class="primary">Start game</button>
       <button type="button" data-open-board>Your best games</button>
     </section>
@@ -145,6 +147,13 @@
           <table><thead><tr><th>Country</th><th>Shape</th><th>Time</th><th>Location</th><th>Total</th></tr></thead><tbody id="results"></tbody></table>
           <p id="final"></p>
           <p id="bonus-line" class="help"></p>
+          <form id="name-form">
+            <label for="player-name">Your name</label>
+            <input id="player-name" type="text" autocomplete="nickname" enterkeyhint="done" spellcheck="false" placeholder="Optional">
+            <button>Save name</button>
+          </form>
+          <p id="board-status" class="help" role="status"></p>
+          <button id="compare" type="button">Compare your shapes</button>
         </div>
         <div>
           <p class="rank-lead">Your AI model rank</p>
@@ -153,7 +162,6 @@
           <ol id="ladder" aria-label="All ranks, highest first"></ol>
         </div>
       </div>
-      <p id="board-status" class="help" role="status"></p>
       <p class="help">Ranks are just for fun, not a measure of any model. Not affiliated with or endorsed by any model maker.</p>
       <button id="again" type="button" class="primary">Play again</button>
       <button type="button" data-open-board>Your best games</button>
@@ -162,9 +170,18 @@
 
   <dialog id="board-dialog" aria-labelledby="board-title">
     <h2 id="board-title">Your best games</h2>
-    <table><thead><tr><th>#</th><th>Played</th><th>Shape</th><th>Bonus</th><th>Total</th></tr></thead><tbody id="board-rows"></tbody></table>
+    <table><thead><tr><th>#</th><th>Player</th><th>Shape</th><th>Bonus</th><th>Total</th><th><span class="sr-only">Compare</span></th></tr></thead><tbody id="board-rows"></tbody></table>
     <p id="board-note" class="help"></p>
     <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <dialog id="shapes-dialog" aria-labelledby="shapes-title">
+    <h2 id="shapes-title">Your shapes vs the real countries</h2>
+    <p id="shapes-game" class="help"></p>
+    <p class="key"><span><span class="real">━</span> Real outline</span> <span><span class="swatch"></span> Your animals, scaled to the same area</span></p>
+    <ol id="shapes"></ol>
+    <p class="credit">Outlines and map: Natural Earth, via world-atlas</p>
+    <form method="dialog"><button autofocus>Close</button></form>
   </dialog>
 
   <div id="spotlight" hidden>
@@ -187,9 +204,12 @@
   <script src="src/animals.js"></script>
   <script src="src/scoring.js"></script>
   <script src="src/replay.js"></script>
+  <script src="src/rounds.js"></script>
   <script src="src/board.js"></script>
   <script src="src/ranks.js"></script>
   <script src="src/view.js"></script>
+  <script src="src/art.js"></script>
+  <script src="src/records.js"></script>
   <script src="src/game.js"></script>
   <script src="src/music.js"></script>
 </body>

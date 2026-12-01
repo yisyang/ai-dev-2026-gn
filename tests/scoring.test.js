@@ -7,6 +7,7 @@ const vm = require('vm');
 const S = require('../src/scoring.js');
 const animals = require('../src/animals.js');
 const { RANKS, rankFor, verdictFor } = require('../src/ranks.js');
+const { PLAN } = require('../src/rounds.js');
 
 // Load the browser builds and data exactly as index.html does.
 const page = vm.createContext({});
@@ -22,13 +23,29 @@ const move = (ring, { scale = 1, dx = 0, dy = 0, turn = 0 }) => ring.map(([x, y]
 ]);
 const circle = Array.from({ length: 90 }, (_, i) => [Math.cos(i / 45 * Math.PI) * 100, Math.sin(i / 45 * Math.PI) * 100]);
 
-test('N-001: five fixed countries and ten animals', () => {
-  assert.deepStrictEqual(Array.from(countries, (c) => `${c.name} ${c.difficulty}`),
-    [
-    'US (continental) Easy', 'China (mainland) Medium', 'Brazil (mainland) Medium',
-    'France (European mainland) Medium', 'South Africa (mainland) Hard',
+const rated = (difficulty) => Array.from(countries).filter((c) => c.difficulty === difficulty).map((c) => c.id);
+
+test('N-001: the US is the only easy country, with a wide medium and hard choice', () => {
+  assert.deepStrictEqual(rated('Easy'), ['us']);
+  assert.deepStrictEqual(rated('Medium'), [
+    'china', 'brazil', 'france', 'india', 'canada', 'australia', 'italy', 'japan',
+    'great-britain', 'mexico', 'egypt', 'spain', 'germany',
   ]);
-  assert.ok(countries.every((c) => c.note));
+  assert.deepStrictEqual(rated('Hard'), [
+    'south-africa', 'argentina', 'turkey', 'thailand', 'vietnam', 'peru', 'colombia',
+    'madagascar', 'mongolia', 'kazakhstan', 'paraguay',
+  ]);
+});
+
+test('N-001: each country has its own id and name, a coverage note and one outline', () => {
+  for (const key of ['id', 'name']) assert.strictEqual(new Set(countries.map((c) => c[key])).size, countries.length);
+  for (const c of countries) {
+    assert.ok(c.note, c.name);
+    assert.strictEqual(c.geometry.type, 'Polygon', c.name);
+    assert.strictEqual(c.geometry.coordinates.length, 1, c.name);
+    // A ring wound the wrong way would mean the whole globe except the country.
+    assert.ok(geo.geoArea(c.geometry) < 1, c.name);
+  }
   assert.strictEqual(new Set(animals.map((a) => a.id)).size, 10);
 });
 
@@ -75,7 +92,7 @@ test('N-002: nothing built scores zero', () => {
 });
 
 test('N-002: location bonus is full inside and shrinks with distance', () => {
-  const brazil = countries[2].geometry;
+  const brazil = countries.find((c) => c.id === 'brazil').geometry;
   assert.strictEqual(S.locationBonus(S.distanceKm(geo, [-52, -10], brazil)), S.TUNING.locationMax);
   const near = S.distanceKm(geo, [-65, -20], brazil);
   const far = S.distanceKm(geo, [20, 50], brazil);
@@ -94,7 +111,7 @@ test('N-002: the time bonus is the shape score times the share of time left', ()
 });
 
 test('N-002: bonuses sit on top of a total out of 500', () => {
-  assert.strictEqual(S.baseTotal(countries.length), 500);
+  assert.strictEqual(S.baseTotal(PLAN.length), 500);
   assert.strictEqual(S.TUNING.locationMax, 10);
   assert.strictEqual(S.locationBonus(0), 10);
 });
