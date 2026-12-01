@@ -18,15 +18,17 @@
   <main id="intro" class="screen">
     <section class="card">
       <div id="parade" aria-hidden="true"></div>
-      <p class="tagline">Build countries out of animals, then find them on the map.</p>
+      <p class="tagline">Combine animals to build countries, then find them on the map.</p>
       <h2>How to play</h2>
       <ol class="steps">
-        <li><b>Build.</b> You get a country's name. Arrange the animals into its outline, from memory.
-          North is up. Use as few or as many animals as you like.</li>
+        <li><b>Build with several animals.</b> You get a country's name. From memory, put animals
+          together into its outline: pick one, then keep adding more. Use as few or as many as you
+          like, up to all ten, each once. North is up.</li>
         <li><b>Shape your pieces.</b> Drag a piece to move it. On its circle, drag <b>⟳</b> to rotate,
-          drag <b>⤡</b> to resize, or tap <b>✕</b> to delete it. Drag the grid to pan; scroll to zoom.</li>
-        <li><b>Beat the clock.</b> Each country is announced first. Click, or press Space or Enter,
-          to start the clock. You have up to <b>1 minute</b>. When time runs out, your shape is
+          drag <b>⤡</b> to resize, or tap <b>✕</b> to delete it. Drag the grid to pan; pinch or scroll to
+          zoom.</li>
+        <li><b>Beat the clock.</b> Each country is announced first. Tap or click<span class="keys">, or press Space or
+          Enter,</span> to start the clock. You have up to <b>1 minute</b>. When time runs out, your shape is
           submitted as it is.</li>
         <li><b>Pin it.</b> Drop a pin where you think the country is. This step is not timed.</li>
         <li><b>Score.</b> Your shape earns up to 100 points. Only shape and tilt count, not where or
@@ -36,6 +38,7 @@
           bonuses come on top.</li>
       </ol>
       <button id="start" type="button" class="primary">Start game</button>
+      <button type="button" data-open-board>Your best games</button>
     </section>
   </main>
 
@@ -45,8 +48,9 @@
       <p class="splash-lead">Next up, build</p>
       <h2 id="splash-country" aria-live="polite"></h2>
       <p id="splash-note" class="note"></p>
+      <p class="splash-tip">Combine as many animals as you like into one shape.</p>
       <button id="go" type="button" class="primary">Start the clock</button>
-      <p class="help">Click anywhere here, or press Space or Enter. You have up to 1 minute.</p>
+      <p class="help">Tap or click anywhere here<span class="keys">, or press Space or Enter</span>. You have up to 1 minute.</p>
     </section>
   </main>
 
@@ -54,6 +58,7 @@
     <aside>
       <h2><small>Build</small><span id="country"></span></h2>
       <p id="country-note" class="note"></p>
+      <p id="piece-count" role="status"></p>
       <div id="tray"></div>
       <div class="row">
         <button id="remove" type="button">Remove piece</button>
@@ -61,10 +66,10 @@
       </div>
       <button id="submit" type="button" class="primary">Submit shape</button>
       <ul class="help">
-        <li>Use as few or as many animals as you like.</li>
+        <li class="repeated">Combine several animals into one shape. Use as few or as many as you like, each once.</li>
         <li>On a piece's circle: <b>⟳</b> rotate, <b>⤡</b> resize, <b>✕</b> delete.</li>
-        <li>Drag to move or pan; scroll to zoom.</li>
-        <li>Keys: <kbd>Q</kbd> <kbd>E</kbd> rotate, <kbd>+</kbd> <kbd>−</kbd> resize, <kbd>Delete</kbd> remove.</li>
+        <li>Drag to move or pan; pinch or scroll to zoom.</li>
+        <li class="keys">Keys: <kbd>Q</kbd> <kbd>E</kbd> rotate, <kbd>+</kbd> <kbd>−</kbd> resize, <kbd>Delete</kbd> remove.</li>
         <li>Submit early for a time bonus. At 0, your shape is submitted. Pinning is not timed.</li>
         <li>Only shape and tilt count, not place or size. Stray pieces count against you.</li>
       </ul>
@@ -86,16 +91,16 @@
       </div>
       <div class="north">▲<br>N</div>
       <div id="timer" role="timer" aria-label="Seconds left"><span id="time-left"></span><span class="track"><i id="time-bar"></i></span></div>
-      <p id="empty-hint">Pick an animal on the left to start building</p>
+      <p id="empty-hint">Pick an animal to start, then add more to build the shape</p>
     </div>
   </main>
 
   <main id="pin" class="screen" hidden>
     <aside>
       <h2>Where is <span id="pin-country"></span>?</h2>
-      <p><span id="lock-note"></span> Click the map to drop a pin. Click again to move it.</p>
+      <p><span id="lock-note"></span> Tap or click the map to drop a pin, and again to move it.</p>
       <button id="confirm" type="button" class="primary">Confirm pin</button>
-      <p class="help">Drag to pan; scroll to zoom.</p>
+      <p class="help">Drag to pan; pinch or scroll to zoom.</p>
       <figure id="mine">
         <svg id="mine-art" aria-label="Your locked shape"></svg>
         <figcaption>Your shape</figcaption>
@@ -148,10 +153,19 @@
           <ol id="ladder" aria-label="All ranks, highest first"></ol>
         </div>
       </div>
+      <p id="board-status" class="help" role="status"></p>
       <p class="help">Ranks are just for fun, not a measure of any model. Not affiliated with or endorsed by any model maker.</p>
       <button id="again" type="button" class="primary">Play again</button>
+      <button type="button" data-open-board>Your best games</button>
     </section>
   </main>
+
+  <dialog id="board-dialog" aria-labelledby="board-title">
+    <h2 id="board-title">Your best games</h2>
+    <table><thead><tr><th>#</th><th>Played</th><th>Shape</th><th>Bonus</th><th>Total</th></tr></thead><tbody id="board-rows"></tbody></table>
+    <p id="board-note" class="help"></p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
 
   <div id="spotlight" hidden>
     <p id="spotlight-line" role="status"></p>
@@ -172,6 +186,8 @@
   <script src="data/land.js"></script>
   <script src="src/animals.js"></script>
   <script src="src/scoring.js"></script>
+  <script src="src/replay.js"></script>
+  <script src="src/board.js"></script>
   <script src="src/ranks.js"></script>
   <script src="src/view.js"></script>
   <script src="src/game.js"></script>

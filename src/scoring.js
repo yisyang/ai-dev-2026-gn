@@ -114,6 +114,13 @@
     return { score, error, player, target };
   }
 
+  // The one way a round's shape is scored, used by the game and the leaderboard's check.
+  function scorePieces(geo, pieces, animalById, geometry) {
+    const polygons = pieces.map((p) => placePiece(animalById.get(p.id), p));
+    const flat = countryProjection(geo, geometry).scale(1000).translate([0, 0]);
+    return shapeScore(polygons, projectedRing(geo, geometry, flat));
+  }
+
   function timeBonus(shape, secondsLeft) {
     return Math.round(shape * Math.min(1, Math.max(0, secondsLeft / TUNING.roundSeconds)));
   }
@@ -157,7 +164,7 @@
     return Math.max(0, Math.floor(TUNING.locationMax * (1 - km / TUNING.locationFadeKm)));
   }
 
-  const api = { TUNING, placePiece, outline, rmsDifference, shapeScore, timeBonus, baseTotal, countryProjection, projectedRing, distanceKm, locationBonus };
+  const api = { TUNING, placePiece, outline, rmsDifference, shapeScore, scorePieces, timeBonus, baseTotal, countryProjection, projectedRing, distanceKm, locationBonus };
   root.OWScoring = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

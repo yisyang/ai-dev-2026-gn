@@ -11,7 +11,7 @@ const atlas = (f) => JSON.parse(fs.readFileSync(path.join(mods, 'world-atlas', f
 const PICKS = [
   ['United States of America', 'US (continental)', 'Easy',
     'The connected lower 48 states. No Alaska, Hawaii, other islands or overseas territories.'],
-  ['China', 'China (mainland)', 'Easy',
+  ['China', 'China (mainland)', 'Medium',
     'The mainland only. No Hainan or other islands. Hong Kong, Macao and Taiwan are mapped separately in the data and not included.'],
   ['Brazil', 'Brazil (mainland)', 'Medium', 'The mainland only. No offshore islands.'],
   ['France', 'France (European mainland)', 'Medium', 'No Corsica, other islands or overseas territories.'],

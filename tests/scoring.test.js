@@ -25,7 +25,7 @@ const circle = Array.from({ length: 90 }, (_, i) => [Math.cos(i / 45 * Math.PI) 
 test('N-001: five fixed countries and ten animals', () => {
   assert.deepStrictEqual(Array.from(countries, (c) => `${c.name} ${c.difficulty}`),
     [
-    'US (continental) Easy', 'China (mainland) Easy', 'Brazil (mainland) Medium',
+    'US (continental) Easy', 'China (mainland) Medium', 'Brazil (mainland) Medium',
     'France (European mainland) Medium', 'South Africa (mainland) Hard',
   ]);
   assert.ok(countries.every((c) => c.note));

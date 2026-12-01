@@ -12,7 +12,11 @@
   try { music.muted = localStorage.getItem(STORAGE_KEY) === 'true'; } catch { /* not remembered */ }
 
   function render() {
-    button.textContent = music.muted ? '🔇 Unmute music' : '🔊 Mute music';
+    const [icon, words] = music.muted ? ['🔇', 'Unmute music'] : ['🔊', 'Mute music'];
+    // A narrow screen shows only the icon, so the name is also set on the button.
+    const label = Object.assign(document.createElement('span'), { className: 'label', textContent: ` ${words}` });
+    button.replaceChildren(icon, label);
+    button.setAttribute('aria-label', words);
   }
 
   // A rejected play() leaves the music paused, so the next interaction tries again.

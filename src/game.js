@@ -2,13 +2,15 @@
 // or time out (locks the shape) -> pin (untimed) -> reveal, then the final rank.
 // All scoring decisions live in scoring.js.
 (function () {
-  const { el, zoomable } = OWView;
+  const { el, zoomable, gestures } = OWView;
   const S = OWScoring;
+  const R = OWReplay;
   const geo = d3;
   const LOW_SECONDS = 10;
   const $ = (id) => document.getElementById(id);
   const land = topojson.feature(OW_LAND_TOPOLOGY, OW_LAND_TOPOLOGY.objects.land);
   const animalById = new Map(OW_ANIMALS.map((a) => [a.id, a]));
+  const bestGames = OWLocalBoard.createBoard({ geo, countries: OW_COUNTRIES, animalById, getStorage: () => window.localStorage });
 
   let round = 0;
   let results = [];
@@ -16,16 +18,22 @@
   let ticker = null;
   let endsAt = 0;      // when the current build clock reaches zero
   let secondsLeft = 0; // what remained when the shape was locked
+  let recorder = null; // this round's evidence of how the shape was built
   let pieces = [];     // {id, x, y, angle, size}; array order is stacking order
   let selected = null;
   let pin = null;      // [longitude, latitude]
 
-  const board = zoomable($('board'), { x: 0, y: 0, width: 1000, height: 800 }, { minZoom: 0.3, maxZoom: 6 });
+  const phone = window.matchMedia('(max-width: 700px)'); // the same width as in style.css
+  const touch = window.matchMedia('(pointer: coarse)');
+  // A narrow screen shows less of the grid, so pieces are big enough for fingers.
+  const boardHome = () => (phone.matches ? { x: 200, y: 100, width: 600, height: 600 } : { x: 0, y: 0, width: 1000, height: 800 });
+  const board = zoomable($('board'), boardHome, { minZoom: 0.3, maxZoom: 6 });
   const worldMap = zoomable($('world'), { x: 0, y: 0, width: 960, height: 500 }, { minZoom: 1, maxZoom: 14 });
   const worldProjection = geo.geoNaturalEarth1().fitExtent([[5, 5], [955, 495]], { type: 'Sphere' });
 
   function show(screen) {
     phase = screen;
+    document.body.dataset.screen = screen;
     for (const id of ['intro', 'splash', 'build', 'pin', 'reveal', 'summary']) $(id).hidden = id !== screen;
   }
 
@@ -60,7 +68,43 @@
 
   const transformOf = (p) => `translate(${p.x} ${p.y}) rotate(${(p.angle * 180) / Math.PI}) scale(${p.size})`;
   const findPiece = (id) => pieces.find((p) => p.id === id);
-  const clampSize = (size) => Math.min(1500, Math.max(40, size));
+
+  // Every change to the pieces is recorded, with the values the game actually uses.
+  function record(event) {
+    if (phase !== 'build' || !recorder) return;
+    const elapsed = Math.round(performance.now() - (endsAt - R.ROUND_MS));
+    const t = event.t ?? Math.min(R.ROUND_MS - 1, Math.max(0, elapsed));
+    const stamped = { ...event, t };
+    const error = recorder.add(stamped);
+    if (error) console.error(`Evidence out of step: ${error}`, stamped);
+  }
+
+  // One drag of a piece. It is recorded from the first movement, and stops counting
+  // if the piece is deleted or another drag begins.
+  function recordedDrag(piece, kind) {
+    let drag = null;
+    return {
+      moved(values) {
+        if (phase !== 'build' || !pieces.includes(piece)) return;
+        if (!drag) {
+          if (recorder.state.drag) record({ op: 'release' });
+          record({ op: 'grab', id: piece.id, kind });
+          drag = recorder.state.drag;
+        }
+        if (recorder.state.drag === drag) record({ op: 'drag', ...values });
+      },
+      end() {
+        if (drag && recorder.state.drag === drag) record({ op: 'release' });
+        drag = null;
+      },
+    };
+  }
+
+  function piecesLine(used) {
+    if (!used) return 'Combine several animals into one shape.';
+    if (used === OW_ANIMALS.length) return `All ${used} animals are in your shape.`;
+    return `${used} of ${OW_ANIMALS.length} used. Pick more to add them.`;
+  }
 
   function renderBoard() {
     $('pieces').replaceChildren();
@@ -73,6 +117,9 @@
     $('clear').disabled = !pieces.length;
     $('submit').disabled = !pieces.length;
     $('empty-hint').hidden = pieces.length > 0;
+    const count = piecesLine(pieces.length);
+    // Set only on a change, so a screen reader is not told again during a drag.
+    if ($('piece-count').textContent !== count) $('piece-count').textContent = count;
   }
 
   function renderHandles() {
@@ -80,7 +127,9 @@
     const piece = findPiece(selected);
     if (!piece) return;
     const px = board.unitsPerPixel();
-    const radius = Math.max(piece.size * 0.6, 34 * px);
+    // Fingers need bigger buttons, spread further apart.
+    const [button, smallest, symbolSize] = touch.matches ? [22, 54, 22] : [15, 34, 18];
+    const radius = Math.max(piece.size * 0.6, smallest * px);
     el('circle', {
       cx: piece.x, cy: piece.y, r: radius, fill: 'none', stroke: '#1d2b3a', 'stroke-dasharray': '5 5',
       'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none',
@@ -96,9 +145,9 @@
       const group = el('g', { class: 'handle', 'data-handle': kind }, $('handles'));
       const danger = kind === 'delete';
       el('title', {}, group).textContent = label;
-      el('circle', { cx: x, cy: y, r: 15 * px, fill: danger ? '#c8372d' : '#fff', stroke: danger ? '#fff' : '#1d3a52', 'stroke-width': 2 * px }, group);
+      el('circle', { cx: x, cy: y, r: button * px, fill: danger ? '#c8372d' : '#fff', stroke: danger ? '#fff' : '#1d3a52', 'stroke-width': 2 * px }, group);
       el('text', {
-        x, y, fill: danger ? '#fff' : '#1d2b3a', 'font-size': 18 * px, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        x, y, fill: danger ? '#fff' : '#1d2b3a', 'font-size': symbolSize * px, 'text-anchor': 'middle', 'dominant-baseline': 'central',
       }, group).textContent = symbol;
     }
   }
@@ -123,48 +172,25 @@
   function addOrSelect(id) {
     if (phase !== 'build') return;
     if (!findPiece(id)) {
-      pieces.push({ id, ...freeSpot(), angle: 0, size: clampSize(board.visibleSize() * 0.28) });
+      const spot = freeSpot();
+      const piece = { id, x: R.coordOf(spot.x), y: R.coordOf(spot.y), angle: 0, size: R.sizeOf(board.visibleSize() * 0.28) };
+      pieces.push(piece);
+      record({ op: 'add', id, x: piece.x, y: piece.y, size: piece.size });
     }
     selected = id;
     renderBoard();
   }
 
   function removeSelected() {
+    if (findPiece(selected)) record({ op: 'remove', id: selected });
     pieces = pieces.filter((p) => p.id !== selected);
     selected = null;
     renderBoard();
   }
 
-  // One pointer handler for both maps: a drag edits a piece or pans; a still click on the world drops a pin.
-  function dragging(svg, start) {
-    svg.addEventListener('pointerdown', (event) => {
-      if (!event.isPrimary || event.button !== 0) return;
-      const gesture = start(event);
-      let moved = 0;
-      let last = { x: event.clientX, y: event.clientY };
-      const move = (e) => {
-        if (e.pointerId !== event.pointerId) return;
-        moved += Math.hypot(e.clientX - last.x, e.clientY - last.y);
-        gesture.move?.(e, { x: e.clientX - last.x, y: e.clientY - last.y });
-        last = { x: e.clientX, y: e.clientY };
-      };
-      const end = (e) => {
-        if (e.pointerId !== event.pointerId) return;
-        svg.removeEventListener('pointermove', move);
-        svg.removeEventListener('pointerup', end);
-        svg.removeEventListener('pointercancel', end);
-        if (e.type === 'pointerup' && moved < 5) gesture.click?.(e);
-      };
-      svg.setPointerCapture(event.pointerId);
-      svg.addEventListener('pointermove', move);
-      svg.addEventListener('pointerup', end);
-      svg.addEventListener('pointercancel', end);
-    });
-  }
-
   const panning = (view) => (e, delta) => view.panBy(delta.x * view.unitsPerPixel(), delta.y * view.unitsPerPixel());
 
-  dragging($('board'), (event) => {
+  gestures($('board'), board, (event) => {
     const handle = event.target.closest('[data-handle]')?.dataset.handle;
     const pieceId = event.target.closest('[data-id]')?.dataset.id;
     const from = board.point(event);
@@ -174,13 +200,20 @@
       const original = { ...piece };
       const startAngle = Math.atan2(from.y - piece.y, from.x - piece.x);
       const startDistance = Math.max(1, Math.hypot(from.x - piece.x, from.y - piece.y));
+      const drag = recordedDrag(piece, handle);
       return {
         move(e) {
           const to = board.point(e);
-          if (handle === 'rotate') piece.angle = original.angle + Math.atan2(to.y - piece.y, to.x - piece.x) - startAngle;
-          else piece.size = clampSize((original.size * Math.hypot(to.x - piece.x, to.y - piece.y)) / startDistance);
+          if (handle === 'rotate') {
+            piece.angle = R.angleOf(original.angle + Math.atan2(to.y - piece.y, to.x - piece.x) - startAngle);
+            drag.moved({ angle: piece.angle });
+          } else {
+            piece.size = R.sizeOf((original.size * Math.hypot(to.x - piece.x, to.y - piece.y)) / startDistance);
+            drag.moved({ size: piece.size });
+          }
           renderBoard();
         },
+        end: drag.end,
       };
     }
     if (pieceId) {
@@ -189,13 +222,16 @@
       pieces = [...pieces.filter((p) => p !== piece), piece];
       const offset = { x: piece.x - from.x, y: piece.y - from.y };
       renderBoard();
+      const drag = recordedDrag(piece, 'move');
       return {
         move(e) {
           const to = board.point(e);
-          piece.x = to.x + offset.x;
-          piece.y = to.y + offset.y;
+          piece.x = R.coordOf(to.x + offset.x);
+          piece.y = R.coordOf(to.y + offset.y);
+          drag.moved({ x: piece.x, y: piece.y });
           renderBoard();
         },
+        end: drag.end,
       };
     }
     return { move: panning(board), click() { selected = null; renderBoard(); } };
@@ -205,10 +241,11 @@
     const piece = findPiece(selected);
     if (phase !== 'build' || !piece || event.metaKey || event.ctrlKey) return;
     const key = event.key.toLowerCase();
-    if (key === 'q' || key === 'e') piece.angle += ((key === 'q' ? -1 : 1) * Math.PI) / 36;
-    else if (key === '+' || key === '=') piece.size = clampSize(piece.size * 1.05);
-    else if (key === '-') piece.size = clampSize(piece.size / 1.05);
-    else if (key === 'delete' || key === 'backspace') removeSelected();
+    const step = { q: 'turn-left', e: 'turn-right', '+': 'grow', '=': 'grow', '-': 'shrink' }[key];
+    if (step) {
+      Object.assign(piece, R.KEYS[step](piece));
+      record({ op: 'key', id: piece.id, key: step });
+    } else if (key === 'delete' || key === 'backspace') removeSelected();
     else return;
     event.preventDefault();
     renderBoard();
@@ -227,7 +264,7 @@
   }
   board.onChange(renderHandles);
   $('remove').addEventListener('click', removeSelected);
-  $('clear').addEventListener('click', () => { pieces = []; selected = null; renderBoard(); });
+  $('clear').addEventListener('click', () => { record({ op: 'clear' }); pieces = []; selected = null; renderBoard(); });
 
   function stopTimer() {
     clearInterval(ticker);
@@ -270,6 +307,7 @@
     show('build');
     board.reset();
     renderBoard();
+    recorder = R.createRecorder(animalById);
     startTimer();
   }
 
@@ -309,7 +347,7 @@
   }
   worldMap.onChange(() => renderPin());
 
-  dragging($('world'), () => ({
+  gestures($('world'), worldMap, () => ({
     move: panning(worldMap),
     click(e) {
       if (phase !== 'pin') return;
@@ -319,7 +357,7 @@
       // Reject clicks outside the globe: they do not project back to the same spot.
       const back = worldProjection(lonLat);
       if (Math.abs(lonLat[0]) > 180 || Math.abs(lonLat[1]) > 90 || Math.hypot(back[0] - p.x, back[1] - p.y) > 0.5) return;
-      pin = lonLat;
+      pin = lonLat.map((v) => Math.round(v * 10000) / 10000);
       renderPin(true);
     },
   }));
@@ -328,7 +366,11 @@
   function submitShape(timedOut) {
     if (phase !== 'build') return;
     stopTimer();
-    secondsLeft = timedOut ? 0 : Math.max(0, (endsAt - performance.now()) / 1000);
+    const elapsed = Math.round(performance.now() - (endsAt - R.ROUND_MS));
+    const lockedAt = timedOut ? R.ROUND_MS : Math.min(R.ROUND_MS - 1, Math.max(0, elapsed));
+    record({ op: 'lock', timedOut, t: lockedAt });
+    // Taken from the recorded time, so a replay works out the same time bonus.
+    secondsLeft = (R.ROUND_MS - lockedAt) / 1000;
     // Copies, so a drag still in progress cannot change the submitted shape.
     pieces = pieces.map((p) => Object.freeze({ ...p }));
     selected = null;
@@ -408,6 +450,8 @@
     screen.classList.add('spotlit');
     screen.inert = true; // nothing underneath can be used until the comment has landed
     home.classList.add('away');
+    // The side panel scrolls on a wide screen; the whole results screen does on a phone.
+    screen.scrollTop = 0;
     screen.querySelector('aside').scrollTop = 0;
     overlay.classList.remove('landing');
     overlay.hidden = false;
@@ -443,14 +487,14 @@
   $('confirm').addEventListener('click', () => {
     if (phase !== 'pin' || !pin) return;
     const country = OW_COUNTRIES[round];
-    const polygons = pieces.map((p) => S.placePiece(animalById.get(p.id), p));
-    const flat = S.countryProjection(geo, country.geometry).scale(1000).translate([0, 0]);
-    const result = S.shapeScore(polygons, S.projectedRing(geo, country.geometry, flat));
+    const result = S.scorePieces(geo, pieces, animalById, country.geometry);
     const km = S.distanceKm(geo, pin, country.geometry);
     const location = S.locationBonus(km);
     const time = S.timeBonus(result.score, secondsLeft);
     const verdict = OWRanks.verdictFor(result.score, results.map((r) => r.verdict));
     const outcome = { name: country.name, shape: result.score, time, location, verdict };
+    // What the leaderboard saves, and checks these scores against.
+    outcome.played = { events: recorder.events, pieces: R.finalPieces(pieces), pin: [...pin], scores: { shape: result.score, time, location } };
     results.push(outcome);
     updateHeader();
     show('reveal');
@@ -497,11 +541,70 @@
     }));
     $('round').textContent = '';
     show('summary');
+    saveGame(total);
   });
 
-  $('again').addEventListener('click', () => { round = 0; results = []; startRound(); });
+  // ---- Leaderboard ----
+
+  let latestAt = null; // when the game just finished was played; marks it on the list
+
+  // A finished game saves itself. It is kept only if it makes the list.
+  async function saveGame(total) {
+    const at = new Date().toISOString();
+    latestAt = at;
+    $('board-status').textContent = 'Checking and saving your game…';
+    let message;
+    try {
+      const place = await bestGames.add({ at, total, rounds: results.map((r) => r.played) });
+      message = place
+        ? `Saved in this browser as #${place} of your best games.`
+        : `Not saved: it didn’t make your ${OWLocalBoard.LIMIT} best games.`;
+    } catch (error) {
+      console.warn(error);
+      message = error.unverified
+        ? 'Not saved: its scores couldn’t be verified from the recorded play.'
+        : 'Not saved: this browser blocks storage, or its storage is full.';
+    }
+    if (latestAt === at) $('board-status').textContent = message;
+  }
+
+  function renderBoardRows(games) {
+    $('board-rows').replaceChildren(...games.map((game, i) => {
+      const row = document.createElement('tr');
+      row.classList.toggle('mine', game.at === latestAt);
+      const sum = (...keys) => game.rounds.reduce((all, r) => all + keys.reduce((some, key) => some + r.scores[key], 0), 0);
+      const played = new Date(game.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      for (const value of [i + 1, played, sum('shape'), `+${sum('time', 'location')}`, game.total]) row.insertCell().textContent = value;
+      return row;
+    }));
+  }
+
+  async function openBoard() {
+    $('board-rows').replaceChildren();
+    $('board-note').textContent = 'Checking saved games…';
+    $('board-dialog').showModal();
+    try {
+      const games = await bestGames.list();
+      renderBoardRows(games);
+      $('board-note').textContent = games.length
+        ? 'Saved only in this browser.'
+        : 'No saved games yet. Finish all five rounds to save one here.';
+    } catch (error) {
+      console.warn(error);
+      $('board-note').textContent = 'This browser isn’t letting the game read saved scores.';
+    }
+  }
+
+  for (const button of document.querySelectorAll('[data-open-board]')) button.addEventListener('click', openBoard);
+
+  function newGame() {
+    round = 0;
+    results = [];
+    startRound();
+  }
+  $('again').addEventListener('click', newGame);
   window.addEventListener('resize', () => { renderHandles(); renderPin(); });
-  $('start').addEventListener('click', startRound);
+  $('start').addEventListener('click', newGame);
 
   show('intro');
 })();

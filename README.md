@@ -9,14 +9,15 @@ GitHub Pages does not serve it, and a clone needs Git LFS to fetch the video.
 A map puzzle: build a country's outline out of animals, pin it on a world map, then
 see your shape laid over the real one. Instructions come first. Each country is announced
 before its one-minute clock starts; submitting early earns a time bonus. Pinning is not
-timed. Your total earns an AI model name as a just-for-fun rank. Five rounds: US (continental) and China (mainland)
-(easy), Brazil (mainland) and France (European mainland) (medium), South Africa
-(mainland) (hard).
+timed. Your total earns an AI model name as a just-for-fun rank. Five rounds: US (continental)
+(easy), China (mainland), Brazil (mainland) and France (European mainland) (medium),
+South Africa (mainland) (hard).
 
 ## Run
 
 No build step or install is required. Serve the folder, then open
-<http://localhost:8765> in a desktop browser:
+<http://localhost:8765> in a browser. The game works with a mouse and keyboard, and
+with touch on a phone held upright: drag to move, and pinch to zoom.
 
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1
@@ -26,6 +27,37 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 GitHub Pages serves the root of the `main` branch, so pushing to `main` updates the
 live game. `.nojekyll` makes Pages serve the files as they are.
+
+## Leaderboard
+
+**Your best games** lists your ten best finished games. The list is kept only in your
+browser's local storage. It needs no server, nothing about your play is sent anywhere,
+and other players do not see it.
+
+Each game is saved with the evidence of how it was played: every placement, move,
+rotation, resize, keyboard step and deletion with its time, plus the final pieces and
+your pin. Drag positions less than a tenth of a second apart are merged. Before a game
+is saved or listed, `src/board.js` replays that evidence with the rules the game
+records it by (`src/replay.js`). The game passes only if:
+
+- every step could have happened, in order, and each round ends with the shape locked;
+- each replay gives exactly the saved final pieces;
+- the shape score, time bonus and location bonus computed from the replay and pin
+  equal the saved ones, and together they equal the saved total.
+
+A game that fails is hidden, and removed the next time a game is saved.
+
+**This catches inconsistent saved data, such as an edited score. It does not stop
+deliberate cheating**, because you control the browser. Made-up evidence that follows
+the rules passes, as does a changed game. There is no outside clock, so timestamps
+edited together with their scores can raise the time bonus.
+
+- Clearing the site's data erases the list. It does not follow you to another browser
+  or device.
+- If a change to the scoring or map outlines alters a saved game's scores, that game
+  no longer passes and is dropped.
+- If the browser blocks storage or it is full, the game plays as usual and says the
+  result was not saved.
 
 ## Test
 
@@ -39,10 +71,13 @@ node --test tests/*.test.js
 | --- | --- |
 | `src/scoring.js` | Shape and location scoring, with its tunable values. No DOM. |
 | `src/music.js` | Background music and the mute button. |
+| `src/replay.js` | The evidence of how a shape was built, and the rules for recording and replaying it. |
+| `src/board.js` | The leaderboard in local storage and the check on each saved game. No DOM. |
 | `public/assets/` | Media files, such as the background music. |
 | `src/ranks.js` | End-of-game rank tiers and the line shown after each round. |
 | `src/animals.js` | The ten animal outlines. |
-| `src/view.js` | SVG pan and zoom. |
+| `src/view.js` | SVG pan and zoom, with mouse and touch gestures. |
+| `style.css` | Layout and style, including the one-column layout for upright phones. |
 | `src/game.js` | Screens, piece controls and round flow. |
 | `data/` | Generated map data. Regenerate with `tools/build-data.js`. |
 | `vendor/` | d3-array, d3-geo and topojson-client browser builds, with licences. |
