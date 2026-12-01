@@ -1,5 +1,6 @@
 // Regenerates data/ from world-atlas (Natural Earth).
-// Usage: node tools/build-data.js <path to node_modules holding world-atlas, d3-geo, d3-array, topojson-client>
+// Usage: node tools/build-data.js <path to a node_modules folder holding world-atlas>
+// The libraries it uses come from vendor/.
 const fs = require('fs'), path = require('path');
 const mods = path.resolve(process.argv[2] || 'node_modules');
 const d3 = require('../vendor/d3-array.min.js');

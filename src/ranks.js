@@ -1,5 +1,6 @@
 // End-of-game ranks: each total score earns an AI model name, lowest tier first.
-// The order is a playful nod to how capable each system is, not a benchmark.
+// The order is a playful nod to how capable each system is, not a benchmark. Also picks
+// the line shown after each round.
 (function (root) {
   const RANKS = [
     { min: 0, name: 'ELIZA', line: 'And how does that coastline make you feel?' },

@@ -1,4 +1,5 @@
-// Checks of the scoring rules. Run: node --test tests/
+// Checks of the countries on offer, the scoring rules, the ranks and the line after each
+// round. Run: node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

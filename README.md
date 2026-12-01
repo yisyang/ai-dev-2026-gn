@@ -66,14 +66,35 @@ deliberate cheating**, because you control the browser. Made-up evidence that fo
 the rules passes, as does a changed game. There is no outside clock, so timestamps
 edited together with their scores can raise the time bonus.
 
-- Clearing the site's data erases the list. It does not follow you to another browser
-  or device.
+- Clearing the site's data erases the list and the remembered name. Neither follows you
+  to another browser or device.
 - If a change to the scoring or map outlines alters a saved game's scores, that game
   no longer passes and is dropped.
 - If the browser blocks storage or it is full, the game plays as usual and says the
   result was not saved.
 
+## Map data
+
+`data/` is generated, so edit `tools/build-data.js` and run it instead of changing those
+files. It reads the maps from [world-atlas](https://github.com/topojson/world-atlas)
+2.0.2, which is not kept in the repository. This installs a copy in a temporary folder:
+
+```bash
+npm install --prefix /tmp/atlas world-atlas@2.0.2
+```
+
+```bash
+node tools/build-data.js /tmp/atlas/node_modules
+```
+
+To add or re-rate a country, edit the list in the script, then update the expected
+countries in `tests/scoring.test.js` and the counts at the top of this file. Saved games
+refer to countries by id, so never change an id. Removing a country, or changing its
+outline or rating, can drop saved games that asked for it.
+
 ## Test
+
+The tests need Node.js and no packages.
 
 ```bash
 node --test tests/*.test.js
@@ -83,20 +104,24 @@ node --test tests/*.test.js
 
 | Path | Holds |
 | --- | --- |
-| `src/scoring.js` | Shape and location scoring, with its tunable values. No DOM. |
-| `src/music.js` | Background music and the mute button. |
-| `src/replay.js` | The evidence of how a shape was built, and the rules for recording and replaying it. |
+| `index.html` | The page: the instructions and the layout of every screen. |
+| `style.css` | Layout and style, including the one-column layout for upright phones. |
+| `src/game.js` | Screens, piece controls and round flow. |
 | `src/rounds.js` | Which countries each game asks for. No DOM. |
+| `src/scoring.js` | Shape and location scoring, with its tunable values. No DOM. |
+| `src/ranks.js` | End-of-game rank tiers and the line shown after each round. |
+| `src/replay.js` | The evidence of how a shape was built, and the rules for recording and replaying it. |
 | `src/board.js` | The leaderboard in local storage and the check on each saved game. No DOM. |
 | `src/records.js` | The name field, the list of best games and the shape comparisons. |
 | `src/art.js` | Drawing the animal pieces, and a built shape over the real country. |
-| `public/assets/` | Media files, such as the background music. |
-| `src/ranks.js` | End-of-game rank tiers and the line shown after each round. |
 | `src/animals.js` | The ten animal outlines. |
 | `src/view.js` | SVG pan and zoom, with mouse and touch gestures. |
-| `style.css` | Layout and style, including the one-column layout for upright phones. |
-| `src/game.js` | Screens, piece controls and round flow. |
-| `data/` | Generated map data. Regenerate with `tools/build-data.js`. |
+| `src/music.js` | Background music and the mute button. |
+| `public/assets/` | Media files, such as the background music. |
+| `data/` | Generated map data. See Map data above. |
+| `tools/` | The script that generates the map data. |
+| `tests/` | Automated checks. |
+| `trailer/` | The trailer video, stored with Git LFS. |
 | `vendor/` | d3-array, d3-geo and topojson-client browser builds, with licences. |
 
 What the game must do is recorded in `openwish/needs/`.
@@ -110,7 +135,10 @@ What the game must do is recorded in `openwish/needs/`.
   2.0.2, © 2013-2019 Michael Bostock, ISC licence.
 - **Map drawing:** [d3-geo](https://github.com/d3/d3-geo) and d3-array;
   [topojson-client](https://github.com/topojson/topojson-client).
-- Licence texts are in `vendor/`. The animal artwork is in `src/animals.js`.
+- **Music:** “The Solution Path”, the background music of the game and the trailer, was
+  generated with Suno Pro. The rights to it are owned by the author, yisyang.
+- Licence texts for the libraries and map packaging are in `vendor/`. The animal artwork
+  is in `src/animals.js`.
 
 Each country outline is the outer border of its largest connected landmass in that
 data; the exact coverage is described in `tools/build-data.js` and shown in the game.
